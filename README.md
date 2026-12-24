@@ -30,3 +30,8 @@ node tests/test_astronomy.js
 The test compares the calculations with `tests/reference.json`, generated from the original Python version by `tests/make_reference.py`, and with NASA SKYCAL phases.
 
 Calculations are in `js/astronomy.js`, drawing and controls in `js/app.js`, interface texts in `js/i18n.js`.
+
+## Install and offline use
+
+The web version is a PWA. In Chrome on Android, open the menu ⋮ → **Add to Home screen** → **Install**. After the first visit it also works without a connection.
+Files available offline are listed in `sw.js`; add any new app file there.
