@@ -128,8 +128,9 @@
     litBall(c, mx, my, 15, '#344259', '#edf0dc');
     text(c, tr('cMoon'), mx, my + (my > cy ? 32 : -25), 11, '#d9e4f4', 'center');
 
-    const ux = Math.cos(s.view.angle), uy = -Math.sin(s.view.angle), surface = er * s.view.radius;
-    line(c, cx, cy, cx + ux * (surface + 18), cy + uy * (surface + 18), '#ff8d8d', 2);
+    // Pohľad zhora na severný pól: smer úsečky určuje čas, zemepisná šírka po nej bod iba posúva (pól = stred).
+    const ux = Math.cos(s.observer), uy = -Math.sin(s.observer), surface = er * Math.cos(s.latitude * RAD);
+    line(c, cx, cy, cx + ux * (er + 18), cy + uy * (er + 18), '#ff8d8d', 2);
     circle(c, cx + ux * surface, cy + uy * surface, 5, '#ff8d8d');
     const legend = compact ? 350 : h - 3;
     text(c, tr('cObserver'), 20, legend - 38, 12, '#ff9b9b');

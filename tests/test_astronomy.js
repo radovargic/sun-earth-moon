@@ -53,6 +53,12 @@ for (const lat of [-90, -80, -33.93, 0, 48.15, 70, 90]) {
 }
 console.log(`Viditeľná polovica: Slnko súhlasí vždy, Mesiac sa líši v ${(100 * moonDiffers / checks).toFixed(1)} % prípadov, vždy tesne pri obzore`);
 
+// 5. Zemepisná šírka nemení smer k pozorovateľovi v schéme 01
+for (let i = 0; i < 200; i++) {
+  const t = A.parseLocal('2026-01-01T00:00') + i * 1.83, ref = A.model(t, 0, 17.107).observer;
+  for (const lat of [-90, -48.15, 23, 48.15, 90]) assert.strictEqual(A.model(t, lat, 17.107).observer, ref);
+}
+
 const start = Date.now();
 const t0 = A.parseLocal('2026-01-01T00:00');
 for (let i = 0; i < 365; i++) A.model(t0 + i);
