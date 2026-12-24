@@ -301,8 +301,8 @@
     if (!target) return;
     const [c, w] = target, half = w / 2, eps = s.tilt * RAD;
 
-    // Obeh Zeme pri pohľade kolmo na ekliptiku
-    const x = half / 2, y = 105, rx = Math.min(half * 0.35, 100), ry = 48, lambda = s.sunLongitude + Math.PI;
+    // Obeh Zeme pri šikmom pohľade zo severu: december vľavo, jún vpravo, aby bolo vidno sklon osi (sever stále doľava)
+    const x = half / 2, y = 105, rx = Math.min(half * 0.35, 100), ry = 48, lambda = s.sunLongitude + 1.5 * Math.PI;
     text(c, tr('cOrbit'), 6, 18, 10, '#7fe0d4');
     c.beginPath();
     c.ellipse(x, y, rx, ry, 0, 0, TAU);
@@ -311,16 +311,18 @@
     c.stroke();
     c.setLineDash([]);
     sun(c, x, y, 12);
-    for (const [a, key] of [[Math.PI, 'cMar'], [Math.PI / 2, 'cJun'], [0, 'cSep'], [-Math.PI / 2, 'cDec']]) {
+    const lean = -Math.sin(eps), rise = -Math.cos(eps);
+    const axis = (px, py, length, color, width) => line(c, px - lean * length, py - rise * length, px + lean * length, py + rise * length, color, width);
+    for (const [a, key] of [[Math.PI, 'cDec'], [Math.PI / 2, 'cMar'], [0, 'cJun'], [-Math.PI / 2, 'cSep']]) {
       const px = x + rx * Math.cos(a), py = y + ry * Math.sin(a);
-      circle(c, px, py, 3, '#788fac');
-      line(c, px, py + 8, px, py - 12, '#79e1d577');
-      text(c, tr(key), px, py + 20, 9, '#91a7c5', 'center');
+      circle(c, px, py, 6, '#2f4a68');
+      axis(px, py, 12, AXIS + '77', 1.5);
+      text(c, tr(key), px, py + 29, 9, '#91a7c5', 'center');
     }
     const ex = x + rx * Math.cos(lambda), ey = y - ry * Math.sin(lambda);
-    circle(c, ex, ey, 8, '#55b5cf');
-    line(c, ex, ey + 8, ex, ey - 8 - 21 * Math.sin(eps), AXIS, 2);
-    text(c, 'N', ex + 5, ey - 10, 9, AXIS);
+    circle(c, ex, ey, 9, '#55b5cf');
+    axis(ex, ey, 19, AXIS, 2.5);
+    text(c, 'N', ex + lean * 26, ey + rise * 26 + 4, 10, AXIS, 'center');
     text(c, tr('cFixedAxis'), x, 198, 10, '#b6c9de', 'center');
 
     // Priemet osi do rezu, v ktorom leží Slnko
