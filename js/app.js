@@ -13,7 +13,7 @@
   };
 
   let latitude = 48.15, longitude = 17.107, tilt = null; // tilt null = skutočný sklon pre dátum
-  let time = now(), state = null, playing = true;
+  let time = now(), state = null, playing = false; // beh spustí až Play alebo medzerník
   let last = performance.now(), errorKey = '';
 
   // ---- Kreslenie ---------------------------------------------------------
@@ -516,9 +516,14 @@
 
   window.addEventListener('resize', render);
   window.addEventListener('keydown', (e) => {
-    if (e.code !== 'Space' || e.target !== document.body) return;
+    if (e.code !== 'Space' || e.repeat || !(e.target === document.body || e.target.type === 'range')) return;
     e.preventDefault();
     $('#play').click();
+  });
+  // Po kliknutí myšou tlačidlo pustí fokus, aby medzerník spúšťal animáciu a nestlačil ho znova (ovládanie klávesnicou ostáva).
+  document.addEventListener('click', (e) => {
+    const button = e.detail > 0 && e.target.closest('button');
+    if (button) button.blur();
   });
 
   window.I18n.apply();
