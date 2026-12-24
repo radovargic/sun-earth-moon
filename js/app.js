@@ -272,14 +272,18 @@
     if (sunUp && sunView.solar.kind) {
       // Zatmenie: kotúče sú zväčšené, vzdialenosť medzi nimi preto v rovnakej mierke ako ich veľkosť
       const [x, y] = position(s.sun), [X, Y] = position(s.moon), d = Math.hypot(X - x, Y - y) || 1, gap = sunView.solar.gap * r0;
+      circle(c, x, y, 28, '#0a1424'); // lupa oddeľuje detail od mapy
       sun(c, x, y, r0);
       drawMoon(x + (X - x) / d * gap, y + (Y - y) / d * gap);
+      ring(c, x, y, 28, '#ffc46b', [], 2);
     } else {
       // Mimo zatmenia Mesiac Slnko nezakrýva, aj keď sa zväčšené kotúče prekrývajú
       if (moonUp) drawMoon(...position(s.moon));
       if (sunUp) sun(c, ...position(s.sun), r0);
     }
     c.restore();
+
+    if (sunUp && sunView.solar.kind) text(c, tr('cDetail'), x0, y0 + R + 43, 11, '#ffc46b', 'center', width);
 
     const bottom = y0 + R, diskX = left + width * 0.76, diskY = bottom + 94;
     moon(c, diskX, diskY, compact ? 27 : 32, s.diskPhase, s.moon.rotation);
