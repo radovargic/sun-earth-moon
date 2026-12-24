@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sun, Earth and Moon</title>
+  <meta name="description" content="Interactive simulation of the Sun, Earth and Moon: Moon phases, seasons, and the local sky for any date and place.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%2326314a'/%3E%3Cpath d='M16 2a14 14 0 0 1 0 28z' fill='%23edf0dc'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css?v=1.0">
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <div class="tag" data-i18n="tag"></div>
+      <h1 data-i18n="title">Sun, Earth and Moon</h1>
+      <p data-i18n="question"></p>
+    </div>
+    <div class="header-right">
+      <div class="lang" role="group" data-i18n-label="language">
+        <button type="button" data-lang="en" lang="en" title="English">EN</button>
+        <button type="button" data-lang="sk" lang="sk" title="Slovenčina">SK</button>
+      </div>
+      <div id="clock"></div>
+    </div>
+  </header>
+
+  <nav class="view-tabs" data-i18n-label="viewTabs">
+    <button id="show-controls" class="active" data-i18n="showControls"></button>
+    <button id="show-sky" data-i18n="showSky"></button>
+  </nav>
+  <p id="error" role="alert"></p>
+
+  <div class="dashboard">
+    <section class="column left-column" data-i18n-label="leftColumn">
+      <div class="card controls time-controls">
+        <label><span data-i18n="date"></span> <input id="date" type="date" min="1900-01-01" max="2100-12-31" value="2026-11-01"></label>
+        <label><span data-i18n="time"></span> <input id="time" type="time" step="60" value="18:00"></label>
+        <button id="prevday" data-i18n="prevDay"></button>
+        <button id="nextday" data-i18n="nextDay"></button>
+        <button id="play" class="active"></button>
+        <label><span data-i18n="speed"></span>
+          <select id="speed">
+            <option value="0.0083333333" data-i18n="speed1"></option>
+            <option value="0.0333333333" data-i18n="speed2" selected></option>
+            <option value="0.1" data-i18n="speed3"></option>
+            <option value="1" data-i18n="speed4"></option>
+            <option value="12" data-i18n="speed5"></option>
+          </select>
+        </label>
+        <button data-phase="0" data-i18n="new"></button>
+        <button data-phase="0.25" data-i18n="firstQuarter"></button>
+        <button data-phase="0.5" data-i18n="full"></button>
+        <button data-phase="0.75" data-i18n="lastQuarter"></button>
+        <button id="reset" data-i18n="reset"></button>
+        <label><span data-i18n="hour"></span> <input id="hour" type="range" min="0" max="23.999" step="0.01" value="18"></label>
+        <label><span data-i18n="phaseToDate"></span> <input id="age" type="range" min="0" max="29.53058" step="0.01" data-i18n-label="phaseLabel"></label>
+        <p id="date-note" data-i18n="dateNote"></p>
+      </div>
+
+      <div class="card season-card">
+        <div class="controls">
+          <label><span data-i18n="tilt"></span> <input id="tilt" type="range" min="0" max="45" step="0.01" value="23.44"></label>
+          <b id="tiltlabel"></b>
+          <button id="realtilt" class="active" data-i18n="realTilt"></button>
+          <button data-season="03-20" data-i18n="march"></button>
+          <button data-season="06-21" data-i18n="june"></button>
+          <button data-season="09-23" data-i18n="september"></button>
+          <button data-season="12-21" data-i18n="december"></button>
+        </div>
+        <canvas id="seasons" role="img" data-i18n-label="seasonsLabel"></canvas>
+        <p id="seasoninfo"></p>
+      </div>
+
+      <div class="card location">
+        <canvas id="meridian" role="img" data-i18n-label="meridianLabel"></canvas>
+        <div>
+          <b id="latlabel"></b>
+          <p id="hemisphere"></p>
+          <div class="controls">
+            <label><span data-i18n="latitude"></span> <input id="latitude" type="range" min="-90" max="90" step="0.01" value="48.15"></label>
+            <label><span data-i18n="exact"></span> <input id="latnum" type="number" min="-90" max="90" step="0.01" value="48.15" data-i18n-label="exactLatitude"> °</label>
+            <label><span data-i18n="longitude"></span> <input id="longitude" type="number" min="-180" max="180" step="0.001" value="17.107"> ° <span data-i18n="eastPositive"></span></label>
+          </div>
+          <div class="controls">
+            <button data-lat="48.15" data-lon="17.107">🏰 Bratislava</button>
+            <button data-lat="-33.93" data-lon="18.417">⛰️ Cape Town</button>
+            <button data-lat="0" data-i18n="equator"></button>
+            <button data-lat="-48.15" data-i18n="mirrorLatitude"></button>
+            <button data-lat="90" data-i18n="northPole"></button>
+            <button data-lat="-90" data-i18n="southPole"></button>
+          </div>
+          <p class="location-note" data-i18n="locationNote"></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="column right-column" data-i18n-label="rightColumn">
+      <div class="card"><canvas id="scene" role="img" data-i18n-label="sceneLabel"></canvas></div>
+      <div class="card stats">
+        <div class="stat"><span data-i18n="moonPhase"></span><b id="phase"></b><small id="lit"></small></div>
+        <div class="stat"><span data-i18n="sun"></span><b id="sunevents"></b><small id="sunstatus"></small></div>
+        <div class="stat"><span data-i18n="moonrise"></span><b id="rise"></b><small data-i18n="onSelectedDay"></small></div>
+        <div class="stat"><span data-i18n="moonset"></span><b id="set"></b><small id="moonstatus"></small></div>
+      </div>
+      <div class="card">
+        <div><span data-i18n="daySky"></span> <span class="muted" data-i18n="daySkyNote"></span></div>
+        <canvas id="timeline" role="img" data-i18n-label="timelineLabel"></canvas>
+      </div>
+      <details class="model-notes">
+        <summary data-i18n="about"></summary>
+        <p class="note" data-i18n="aboutText"></p>
+      </details>
+      <p class="links"><a href="https://github.com/radovargic/sun-earth-moon" data-i18n="source"></a> · <a id="more" href="https://radovargic.github.io/" data-i18n="more"></a></p>
+    </section>
+  </div>
+</main>
+<script src="js/astronomy.js?v=1.0"></script>
+<script src="js/i18n.js?v=1.0"></script>
+<script src="js/app.js?v=1.0"></script>
+</body>
+</html>

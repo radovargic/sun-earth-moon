@@ -1,0 +1,444 @@
+(function () {
+  'use strict';
+
+  const $ = (selector) => document.querySelector(selector);
+  const $$ = (selector) => document.querySelectorAll(selector);
+  const { TAU, RAD, MONTH, parseLocal, seekPhase, model } = window.Astronomy;
+  const { t: tr, number } = window.I18n;
+  const START = '2026-11-01T18:00';
+
+  let latitude = 48.15, longitude = 17.107, tilt = null; // tilt null = skutočný sklon pre dátum
+  let time = parseLocal(START), state = null, playing = true;
+  let last = performance.now(), errorKey = '';
+
+  // ---- Kreslenie ---------------------------------------------------------
+
+  const clock = (hour) => {
+    const m = Math.round(hour * 60) % 1440;
+    return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  };
+
+  /** Pripraví plátno; null, ak je práve skryté. */
+  function setup(selector) {
+    const canvas = $(selector), { width, height } = canvas.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+    if (!width) return null;
+    canvas.width = Math.round(width * d);
+    canvas.height = Math.round(height * d);
+    const c = canvas.getContext('2d');
+    c.scale(d, d);
+    return [c, width, height];
+  }
+
+  function text(c, value, x, y, size = 14, color = '#a8bbd6', align = 'left', maxWidth) {
+    c.fillStyle = color;
+    c.font = `${size}px system-ui, sans-serif`;
+    c.textAlign = align;
+    c.fillText(value, x, y, maxWidth);
+  }
+
+  function line(c, x, y, X, Y, color, width = 1, dash = []) {
+    c.beginPath();
+    c.setLineDash(dash);
+    c.moveTo(x, y);
+    c.lineTo(X, Y);
+    c.strokeStyle = color;
+    c.lineWidth = width;
+    c.stroke();
+    c.setLineDash([]);
+  }
+
+  function circle(c, x, y, r, color) {
+    c.beginPath();
+    c.arc(x, y, r, 0, TAU);
+    c.fillStyle = color;
+    c.fill();
+  }
+
+  /** Guľa osvetlená sprava, kde je v schémach Slnko. */
+  function litBall(c, x, y, r, dark, light) {
+    circle(c, x, y, r, dark);
+    c.beginPath();
+    c.arc(x, y, r, -Math.PI / 2, Math.PI / 2);
+    c.fillStyle = light;
+    c.fill();
+  }
+
+  function sun(c, x, y, r) {
+    const glow = c.createRadialGradient(x, y, r * 0.6, x, y, r * 1.9);
+    glow.addColorStop(0, '#ffc75a99');
+    glow.addColorStop(1, '#ffc75a00');
+    circle(c, x, y, r * 1.9, glow);
+    circle(c, x, y, r, '#ffd675');
+  }
+
+  function moon(c, x, y, r, phase, rotation) {
+    const side = Math.sin(phase) >= 0 ? 1 : -1, terminator = side * Math.cos(phase);
+    c.save();
+    c.translate(x, y);
+    c.rotate(rotation);
+    circle(c, 0, 0, r, '#26314a');
+    c.beginPath();
+    // okraj disku zhora nadol, potom hranica svetla späť nahor
+    for (let i = 0; i <= 140; i++) {
+      const y1 = i <= 70 ? i / 35 - 1 : 3 - i / 35;
+      const half = Math.sqrt(Math.max(0, 1 - y1 * y1));
+      c.lineTo(r * half * (i <= 70 ? side : terminator), r * y1);
+    }
+    c.closePath();
+    c.fillStyle = '#edf0dc';
+    c.fill();
+    c.beginPath();
+    c.arc(0, 0, r, 0, TAU);
+    c.strokeStyle = '#70809b';
+    c.lineWidth = 1;
+    c.stroke();
+    c.restore();
+  }
+
+  function drawScene(s) {
+    const target = setup('#scene');
+    if (!target) return;
+    const [c, w, h] = target, compact = w < 430;
+    drawSystem(c, s, compact ? w : w * 0.49, h, compact);
+    drawSkyMap(c, s, w, h, compact);
+  }
+
+  function drawSystem(c, s, split, h, compact) {
+    const cx = split * (compact ? 0.37 : 0.48), cy = compact ? 174 : 205;
+    const R = Math.min(split * 0.24, 110), er = compact ? 24 : 31, sx = split - 30;
+    text(c, tr('cSystem'), 12, 25, 11, '#7fe0d4');
+    sun(c, sx, cy, 28);
+    text(c, tr('cSun'), sx, cy + 53, 12, '#ffd675', 'center');
+    for (const dy of [-57, 0, 57]) {
+      line(c, sx - 34, cy + dy, cx - R - 25, cy + dy, '#ffd67525');
+      text(c, '‹', cx - R - 22, cy + dy + 5, 18, '#bba66d');
+    }
+    c.beginPath();
+    c.arc(cx, cy, R, 0, TAU);
+    c.strokeStyle = '#536785';
+    c.setLineDash([4, 6]);
+    c.stroke();
+    c.setLineDash([]);
+
+    litBall(c, cx, cy, er, '#153c5a', '#53adce');
+    text(c, tr('cEarth'), cx, cy + er + 22, 12, '#b6dce8', 'center');
+    const mx = cx + R * Math.cos(s.phase), my = cy - R * Math.sin(s.phase);
+    line(c, cx, cy, mx, my, '#b5c7de55', 1, [3, 5]);
+    litBall(c, mx, my, 15, '#344259', '#edf0dc');
+    text(c, tr('cMoon'), mx, my - 25, 11, '#d9e4f4', 'center');
+
+    const projected = er * Math.cos(s.latitude * RAD);
+    const dx = projected * Math.cos(s.observer), dy = -projected * Math.sin(s.observer);
+    line(c, cx, cy, cx + dx * 1.65, cy + dy * 1.65, '#ff8d8d', 2);
+    circle(c, cx + dx, cy + dy, 5, '#ff8d8d');
+    text(c, tr('cObserver'), 20, compact ? 318 : h - 22, 12, '#ff9b9b');
+    text(c, tr('cRotation'), 20, compact ? 340 : h - 3, 11);
+  }
+
+  /** Mapa oblohy pri pohľade nahor: sever hore, východ vľavo, západ vpravo. */
+  function drawSkyMap(c, s, w, h, compact) {
+    const split = w * 0.49, left = compact ? 16 : split + 24, top = compact ? 375 : 25;
+    const width = compact ? w - 32 : w - left - 20, right = left + width;
+    if (!compact) line(c, split, 20, split, h - 15, '#2b3d59');
+    text(c, tr('cMap'), left, top, 11, '#7fe0d4');
+
+    const x0 = left + width / 2, R = Math.min(width * 0.30, 128, (h - top - 230) / 2), y0 = top + 55 + R;
+    const day = s.sun.y > 0.05, sky = c.createRadialGradient(x0, y0, 0, x0, y0, R);
+    sky.addColorStop(0, day ? '#16476c' : '#0b142b');
+    sky.addColorStop(1, day ? '#709da7' : '#293c59');
+    circle(c, x0, y0, R, sky);
+    if (s.sun.y < 0) {
+      for (let i = 0; i < 40; i++) {
+        const a = i * 2.39996, r = R * Math.sqrt((i + 0.5) / 40) * 0.96;
+        circle(c, x0 + r * Math.cos(a), y0 + r * Math.sin(a), i % 3 ? 0.7 : 1.2, '#c9dbef');
+      }
+    }
+    for (const altitude of [0, 30, 60]) {
+      const r = R * (1 - altitude / 90);
+      c.beginPath();
+      c.arc(x0, y0, r, 0, TAU);
+      c.strokeStyle = altitude ? '#91a7c555' : '#8aa9a8';
+      c.lineWidth = altitude ? 1 : 2;
+      c.stroke();
+      text(c, altitude + '°', x0 + 5, y0 - r + 13, 10, '#c2d7ed');
+    }
+    line(c, x0 - R, y0, x0 + R, y0, '#91a7c544', 1, [3, 5]);
+    line(c, x0, y0 - R, x0, y0 + R, '#91a7c544', 1, [3, 5]);
+    circle(c, x0, y0, 2, '#7fe0d4');
+    text(c, '90° · ' + tr('cZenith'), x0 + 5, y0 - 6, 10, '#7fe0d4');
+
+    const label = '#cfe6f7', size = compact ? 12 : 11;
+    text(c, tr('cNorth') + ' +90°', x0, y0 - R - 19, 12, label, 'center');
+    text(c, tr('cSouth') + ' −90°', x0, y0 + R + 24, 12, label, 'center');
+    text(c, tr(compact ? 'cEastShort' : 'cEast'), left, y0 - 7, size, label);
+    text(c, '0°', left, y0 + 12, 11, label);
+    text(c, tr(compact ? 'cWestShort' : 'cWest'), right, y0 - 7, size, label, 'right');
+    text(c, '±180°', right, y0 + 12, 11, label, 'right');
+
+    const position = ({ altitude, azimuth }) => {
+      const r = R * (1 - altitude / (Math.PI / 2));
+      return [x0 - r * Math.sin(azimuth), y0 - r * Math.cos(azimuth)];
+    };
+    c.save();
+    c.beginPath();
+    c.arc(x0, y0, R, 0, TAU);
+    c.clip();
+    for (const [key, color] of [['sun', '#ffd67588'], ['moon', '#d8e2fc88']]) {
+      let prev = null;
+      for (const point of s.paths[key]) {
+        const next = point.altitude < -1e-9 ? null : position(point);
+        if (prev && next && Math.hypot(next[0] - prev[0], next[1] - prev[1]) < R * 0.6) line(c, ...prev, ...next, color, 1, [3, 4]);
+        prev = next;
+      }
+    }
+    if (s.sun.altitude >= -1e-9) sun(c, ...position(s.sun), 15);
+    // Horná strana disku smeruje na mape k zenitu, teda do stredu kruhu.
+    if (s.moon.altitude >= -1e-9) moon(c, ...position(s.moon), 16, s.diskPhase, s.moon.rotation + Math.PI - s.moon.azimuth);
+    c.restore();
+
+    const bottom = y0 + R, diskX = left + width * 0.76, diskY = bottom + 94;
+    moon(c, diskX, diskY, compact ? 27 : 32, s.diskPhase, s.moon.rotation);
+    line(c, diskX - 37, diskY + 40, diskX + 37, diskY + 40, '#8aa9a8');
+    const textWidth = diskX - 42 - left;
+    text(c, tr('cMoonHorizon'), left, bottom + 65, 12, undefined, 'left', textWidth);
+    text(c, tr('cLocalZenith'), left, bottom + 87, 11, '#7fe0d4', 'left', textWidth);
+    text(c, s.moon.zenith ? tr('cAtZenith') : `${tr('cAltitude')} ${number(s.moon.altitude / RAD, 1)}°`, left, bottom + 113, 11, undefined, 'left', textWidth);
+    text(c, tr('cAngles'), left, bottom + 151, 10, undefined, 'left', width);
+    text(c, tr('cCircles'), left, bottom + 170, 10, undefined, 'left', width);
+  }
+
+  function drawTimeline(s) {
+    const target = setup('#timeline');
+    if (!target) return;
+    const [c, w, h] = target, x0 = 44, x1 = w - 20, mid = 52, amp = 28;
+    const x = (hour) => x0 + (x1 - x0) * hour / 24;
+    for (let hour = 0; hour <= 24; hour += 3) {
+      line(c, x(hour), 20, x(hour), h - 20, '#2b3b55');
+      text(c, String(hour).padStart(2, '0') + ':00', x(hour), h - 3, 10, '#91a7c5', 'center');
+    }
+    line(c, x0, mid, x1, mid, '#9bb2ca');
+    for (const [key, color] of [['sun', '#ffd675'], ['moon', '#d8e2fc']]) {
+      c.beginPath();
+      s.timeline.forEach((v) => c.lineTo(x(v.hour), mid - v[key] / (Math.PI / 2) * amp));
+      c.strokeStyle = color;
+      c.lineWidth = 2.5;
+      c.stroke();
+    }
+    line(c, x(s.local.hour), 15, x(s.local.hour), h - 20, '#79e1d5', 2);
+    text(c, tr('sun'), x0, 14, 11, '#ffd675');
+    text(c, tr('moon'), x0 + 60, 14, 11, '#d8e2fc');
+    text(c, tr('cHorizon'), 0, mid - 5, 10);
+  }
+
+  function drawSeasons(s) {
+    const target = setup('#seasons');
+    if (!target) return;
+    const [c, w] = target, half = w / 2, eps = s.tilt * RAD;
+
+    // Obeh Zeme pri pohľade kolmo na ekliptiku
+    const x = half / 2, y = 105, rx = Math.min(half * 0.35, 100), ry = 48, lambda = s.sunLongitude + Math.PI;
+    text(c, tr('cOrbit'), 6, 18, 10, '#7fe0d4');
+    c.beginPath();
+    c.ellipse(x, y, rx, ry, 0, 0, TAU);
+    c.strokeStyle = '#4f6588';
+    c.setLineDash([3, 4]);
+    c.stroke();
+    c.setLineDash([]);
+    sun(c, x, y, 12);
+    for (const [a, key] of [[Math.PI, 'cMar'], [Math.PI / 2, 'cJun'], [0, 'cSep'], [-Math.PI / 2, 'cDec']]) {
+      const px = x + rx * Math.cos(a), py = y + ry * Math.sin(a);
+      circle(c, px, py, 3, '#788fac');
+      line(c, px, py + 8, px, py - 12, '#79e1d577');
+      text(c, tr(key), px, py + 20, 9, '#91a7c5', 'center');
+    }
+    const ex = x + rx * Math.cos(lambda), ey = y - ry * Math.sin(lambda);
+    circle(c, ex, ey, 8, '#55b5cf');
+    line(c, ex, ey + 8, ex, ey - 8 - 21 * Math.sin(eps), '#ff9b9b', 2);
+    text(c, 'N', ex + 5, ey - 10, 9, '#ff9b9b');
+    text(c, tr('cFixedAxis'), x, 198, 10, '#b6c9de', 'center');
+
+    // Priemet osi do rezu, v ktorom leží Slnko
+    const cx = half + half * 0.31, cy = 105, r = Math.min(half * 0.19, 38), sx = half + half * 0.85;
+    text(c, tr('cAxisSun'), half + 6, 18, 10, '#7fe0d4');
+    sun(c, sx, cy, 15);
+    for (const dy of [-25, 0, 25]) line(c, sx - 18, cy + dy, cx - r - 4, cy + dy, '#ffd67533');
+    litBall(c, cx, cy, r, '#163a55', '#53adce');
+    line(c, cx, cy - r - 17, cx, cy + r + 17, '#6f86a355', 1, [3, 4]);
+    const dx = Math.sin(eps) * Math.sin(s.sunLongitude), dy = -Math.cos(eps), k = (r + 16) / Math.hypot(dx, dy);
+    line(c, cx - dx * k, cy - dy * k, cx + dx * k, cy + dy * k, '#ff9b9b', 2);
+    text(c, 'N', cx + dx * k + 5, cy + dy * k, 10, '#ffb2a6');
+    text(c, 'S', cx - dx * k - 7, cy - dy * k + 7, 10, '#ffb2a6');
+    line(c, cx - dy * r, cy + dx * r, cx + dy * r, cy - dx * r, '#c2deea', 1, [3, 3]);
+    text(c, `${tr('cTilt')} ${number(s.tilt, 2)}°`, half * 1.5, 178, 11, '#d8e8f8', 'center');
+    text(c, tr('cProjection'), half * 1.5, 198, 9, '#91a7c5', 'center', half - 8);
+  }
+
+  function drawMeridian(s) {
+    const target = setup('#meridian');
+    if (!target) return;
+    const [c, w] = target, cx = w * 0.46, cy = 62, r = Math.min(w * 0.35, 39), phi = s.latitude * RAD;
+    circle(c, cx, cy, r, '#225c7c');
+    c.beginPath();
+    c.ellipse(cx, cy, r * 0.34, r, 0, 0, TAU);
+    c.strokeStyle = '#6898ad';
+    c.stroke();
+    line(c, cx - r, cy, cx + r, cy, '#b7d8df', 1, [3, 3]);
+    line(c, cx, cy - r - 7, cx, cy + r + 7, '#68859d');
+    text(c, 'N · 90°', cx, 12, 9, '#cfe5ef', 'center');
+    text(c, 'S · 90°', cx, 121, 9, '#cfe5ef', 'center');
+    text(c, '0°', cx - r - 2, cy - 5, 8, '#cfe5ef', 'right');
+    const x = cx + r * Math.cos(phi), y = cy - r * Math.sin(phi);
+    line(c, cx, cy, x, y, '#ff9b9b', 1.5);
+    circle(c, x, y, 4, '#ff9b9b');
+  }
+
+  // ---- Texty a hodnoty ---------------------------------------------------
+
+  function setValue(selector, value) {
+    if (document.activeElement !== $(selector)) $(selector).value = value;
+  }
+
+  function render() {
+    const s = state;
+    $('#play').textContent = tr(playing ? 'pause' : 'play');
+    $('#play').classList.toggle('active', playing);
+    $('#error').textContent = errorKey && tr(errorKey);
+    if (!s) return;
+
+    const list = (hours) => hours.map(clock).join(', ');
+    const position = (body, y) => tr(body + (Math.abs(y) < 0.002 ? 'On' : y > 0 ? 'Above' : 'Below'));
+    $('#clock').textContent = `${window.I18n.date(s.local.date)} · ${s.local.time.slice(0, 5)} ${s.local.zone}`;
+    setValue('#hour', s.local.hour);
+    setValue('#date', s.local.date);
+    setValue('#time', s.local.time.slice(0, 5));
+    setValue('#age', s.phase / TAU * MONTH);
+
+    $('#phase').textContent = tr(s.phaseKey);
+    $('#lit').textContent = tr('lit', { percent: number(s.illumination * 100, 1), age: number(s.age, 1) });
+    $('#sunevents').textContent = s.solarStatus ? tr(s.solarStatus)
+      : `${s.sunrise.length ? list(s.sunrise) + ' ↗' : tr('noSunrise')} · ${s.sunset.length ? list(s.sunset) + ' ↘' : tr('noSunset')}`;
+    $('#sunstatus').textContent = position('sun', s.sun.y);
+    $('#moonstatus').textContent = position('moon', s.moon.y);
+    $('#rise').textContent = list(s.moonrise) || tr('noEvent');
+    $('#set').textContent = list(s.moonset) || tr('noEvent');
+
+    if (tilt === null) $('#tilt').value = s.tilt;
+    $('#realtilt').classList.toggle('active', tilt === null);
+    $('#tiltlabel').textContent = `${number(s.tilt, 2)}° · ${tr(tilt === null ? 'tiltReal' : 'tiltExperiment')}`;
+    $('#seasoninfo').textContent = tr('seasonInfo', {
+      season: tr(s.season), hemisphere: tr(s.latitude < 0 ? 'seasonSouth' : 'seasonNorth'),
+      sun: number(s.sun.dec / RAD, 1), moon: number(s.moon.dec / RAD, 1),
+    });
+
+    const side = s.latitude > 0 ? 'North' : s.latitude < 0 ? 'South' : 'Equator';
+    $('#latlabel').textContent = `${number(Math.abs(s.latitude), 2)}° ${tr('lat' + side)}`;
+    $('#hemisphere').textContent = tr('hemi' + side);
+    $$('[data-lon]').forEach((b) => b.classList.toggle('active',
+      Math.abs(s.latitude - b.dataset.lat) < 1e-6 && Math.abs(s.longitude - b.dataset.lon) < 1e-6));
+
+    drawScene(s);
+    drawTimeline(s);
+    drawSeasons(s);
+    drawMeridian(s);
+  }
+
+  // ---- Beh simulácie -----------------------------------------------------
+
+  /** Prepočíta a vykreslí stav; compute vráti nový čas. Pri chybe ostane doterajší stav. */
+  function advance(compute) {
+    try {
+      const next = compute();
+      state = model(next, latitude, longitude, tilt);
+      time = next;
+      errorKey = '';
+    } catch (error) {
+      if (!error.key) throw error;
+      errorKey = error.key;
+      playing = false;
+    }
+    render();
+  }
+
+  /** { local } nastaví miestny čas, { phase } najbližšiu fázu, bez parametra sa len prepočíta stav. */
+  function change({ local, phase } = {}) {
+    advance(() => (local ? parseLocal(local) : phase !== undefined ? seekPhase(time, phase) : time));
+  }
+
+  function tick(now) {
+    const elapsed = Math.max(0, Math.min((now - last) / 1000, 0.3));
+    last = now;
+    if (playing) advance(() => time + elapsed * Number($('#speed').value));
+    requestAnimationFrame(tick);
+  }
+
+  // ---- Ovládanie ---------------------------------------------------------
+
+  const setDateTime = (date, clockTime) => change({ local: `${date}T${clockTime}` });
+
+  $('#play').onclick = () => { playing = !playing; render(); };
+  $('#reset').onclick = () => { tilt = null; change({ local: START }); };
+  $('#date').onchange = (e) => { if (e.target.value) setDateTime(e.target.value, state.local.time); };
+  $('#time').onchange = (e) => { if (e.target.value) setDateTime(state.local.date, e.target.value); };
+  $('#hour').oninput = (e) => setDateTime(state.local.date, clock(Math.min(23.9833, Number(e.target.value))));
+  $('#age').oninput = (e) => change({ phase: Number(e.target.value) / MONTH });
+  $$('[data-phase]').forEach((b) => { b.onclick = () => change({ phase: Number(b.dataset.phase) }); });
+
+  function shiftDay(delta) {
+    const date = new Date(state.local.date + 'T12:00:00Z');
+    date.setUTCDate(date.getUTCDate() + delta);
+    setDateTime(date.toISOString().slice(0, 10), state.local.time);
+  }
+  $('#prevday').onclick = () => shiftDay(-1);
+  $('#nextday').onclick = () => shiftDay(1);
+
+  $('#tilt').oninput = (e) => { tilt = Number(e.target.value); change(); };
+  $('#realtilt').onclick = () => { tilt = null; change(); };
+  $$('[data-season]').forEach((b) => {
+    b.onclick = () => setDateTime(`${state.local.date.slice(0, 4)}-${b.dataset.season}`, state.local.time);
+  });
+
+  function setLatitude(value) {
+    if (Number.isFinite(value)) latitude = Math.max(-90, Math.min(90, value));
+    $('#latitude').value = $('#latnum').value = latitude;
+    change();
+  }
+  function setLongitude(value) {
+    if (Number.isFinite(value)) longitude = Math.max(-180, Math.min(180, value));
+    $('#longitude').value = longitude;
+    change();
+  }
+  const entered = (input) => (input.value === '' ? NaN : Number(input.value));
+  $('#latitude').oninput = (e) => setLatitude(Number(e.target.value));
+  $('#latnum').onchange = (e) => setLatitude(entered(e.target));
+  $('#longitude').onchange = (e) => setLongitude(entered(e.target));
+  $$('[data-lat]').forEach((b) => {
+    b.onclick = () => {
+      if (b.dataset.lon) setLongitude(Number(b.dataset.lon));
+      setLatitude(Number(b.dataset.lat));
+    };
+  });
+
+  function showPanel(sky) {
+    document.body.classList.toggle('show-sky', sky);
+    $('#show-sky').classList.toggle('active', sky);
+    $('#show-controls').classList.toggle('active', !sky);
+    render();
+  }
+  $('#show-controls').onclick = () => showPanel(false);
+  $('#show-sky').onclick = () => showPanel(true);
+
+  $$('[data-lang]').forEach((b) => {
+    b.onclick = () => { window.I18n.setLang(b.dataset.lang); render(); };
+  });
+
+  window.addEventListener('resize', render);
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== 'Space' || e.target !== document.body) return;
+    e.preventDefault();
+    $('#play').click();
+  });
+
+  window.I18n.apply();
+  change();
+  requestAnimationFrame(tick);
+})();

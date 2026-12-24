@@ -1,0 +1,44 @@
+// node tests/test_astronomy.js
+const assert = require('assert');
+const A = require('../js/astronomy.js');
+const reference = require('./reference.json');
+
+// 1. Zhoda s pôvodnou verziou v Pythone
+const NAMES = {
+  new: 'Nov', waxingCrescent: 'Dorastajúci kosáčik', firstQuarter: 'Prvá štvrť', waxingGibbous: 'Dorastajúci Mesiac',
+  full: 'Spln', waningGibbous: 'Ubúdajúci Mesiac', lastQuarter: 'Posledná štvrť', waningCrescent: 'Ubúdajúci kosáčik',
+  spring: 'Jar', summer: 'Leto', autumn: 'Jeseň', winter: 'Zima', polarDay: 'Polárny deň', polarNight: 'Polárna noc', '': '',
+};
+const near = (a, b, eps, what) => assert(Math.abs(a - b) <= eps, `${what}: ${a} ≠ ${b}`);
+for (const r of reference) {
+  const m = A.model(A.parseLocal(r.local), r.lat, r.lon, r.setTilt);
+  const id = JSON.stringify([r.local, r.lat, r.lon, r.setTilt]);
+  near(m.t, r.t, 1e-9, id);
+  assert.deepStrictEqual([NAMES[m.phaseKey], NAMES[m.season], m.local.zone, NAMES[m.solarStatus], m.timeline.length],
+    [r.name, r.season, r.zone, r.status, r.samples], id);
+  const values = [m.phase, m.diskPhase, m.illumination, m.age, m.observer, m.tilt, m.sunLongitude, m.local.hour,
+    ...['sun', 'moon'].flatMap((b) => ['east', 'north', 'y', 'altitude', 'azimuth', 'dec'].map((k) => m[b][k])), m.moon.rotation];
+  values.forEach((v, i) => near(v, r.values[i], 1e-6, `${id} hodnota ${i}`));
+  [m.sunrise, m.sunset, m.moonrise, m.moonset].forEach((list, i) => {
+    assert.strictEqual(list.length, r.events[i].length, `${id} udalosť ${i}`);
+    list.forEach((h, k) => near(h, r.events[i][k], 1e-4, `${id} udalosť ${i}`));
+  });
+}
+
+// 2. Hlavné fázy podľa NASA SKYCAL 2026 (UTC), tolerancia 45 minút
+for (const [utc, target] of [['2026-11-09T07:02Z', 0], ['2026-11-17T11:48Z', 0.25], ['2026-11-24T14:53Z', 0.5], ['2026-11-01T20:28Z', 0.75]]) {
+  const expected = Date.parse(utc) / 86400000;
+  near(A.seekPhase(expected, target), expected, 45 / 1440, utc);
+}
+
+// 3. Letný čas a rozsah dátumov
+assert.throws(() => A.parseLocal('2026-03-29T02:30'), { key: 'errorGap' });
+assert.throws(() => A.parseLocal('1899-12-31T12:00'), { key: 'errorRange' });
+assert.throws(() => A.parseLocal('2101-01-01T00:00'), { key: 'errorRange' });
+assert.strictEqual(A.dayData('2026-03-29', 48.15, 17.107).timeline.length, 23 * 6 + 1);
+assert.strictEqual(A.dayData('2026-10-25', 48.15, 17.107).timeline.length, 25 * 6 + 1);
+
+const start = Date.now();
+const t0 = A.parseLocal('2026-01-01T00:00');
+for (let i = 0; i < 365; i++) A.model(t0 + i);
+console.log(`OK: ${reference.length} prípadov zhodných s Pythonom, NASA fázy, letný čas (${((Date.now() - start) / 365).toFixed(1)} ms na deň)`);
