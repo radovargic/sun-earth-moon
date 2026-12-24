@@ -285,6 +285,89 @@
     };
   }
 
+  // ---- Pohľad ďalekohľadom ------------------------------------------------
+
+  const SUN_RADIUS = 109.12, MOON_RADIUS = 0.2725; // v polomeroch Zeme
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const plus = (a, b, k = 1) => [a[0] + k * b[0], a[1] + k * b[1], a[2] + k * b[2]];
+  const times = (a, k) => a.map((v) => v * k);
+  const direction = (a) => times(a, 1 / Math.hypot(...a));
+  const eclipticPole = (tilt) => [0, -sind(tilt), cosd(tilt)];
+
+  /** Oprava polohy Mesiaca (pár oblúkových minút), aby počas maxima sedela vzdialenosť gama z katalógu NASA. */
+  function eclipseShift(eclipse, tilt) {
+    const offset = (t) => {
+      const e = ephemeris(t, tilt), axis = direction(e.sun.vector), along = dot(e.moon.vector, axis);
+      return { e, axis, along: Math.abs(along), across: plus(e.moon.vector, axis, -along) };
+    };
+    const { e, axis, along, across } = offset(eclipse.t);
+    const motion = plus(offset(eclipse.t + 0.01).across, offset(eclipse.t - 0.01).across, -1);
+    let north = direction(cross(axis, motion));
+    if (dot(north, eclipticPole(e.tilt)) < 0) north = times(north, -1);
+    const target = eclipse.gamma * (eclipse.body === 'S' ? 1 - along / Math.hypot(...e.sun.vector) : 1);
+    return plus(times(north, target), across, -1);
+  }
+
+  /** Časť plochy kruhu s polomerom r, ktorú zakrýva kruh s polomerom R vo vzdialenosti d. */
+  function overlap(r, R, d) {
+    if (d >= r + R) return 0;
+    if (d <= Math.abs(R - r)) return R >= r ? 1 : (R / r) ** 2;
+    const a = Math.acos(unit((d * d + r * r - R * R) / (2 * d * r))), b = Math.acos(unit((d * d + R * R - r * r) / (2 * d * R)));
+    return (r * r * (a - Math.sin(2 * a) / 2) + R * R * (b - Math.sin(2 * b) / 2)) / (Math.PI * r * r);
+  }
+
+  /** Skutočné veľkosti a polohy v zornom poli, v radiánoch od stredu cieľa ('sun' | 'moon'): x doprava (západ), y hore (sever).
+      Telesá mimo okolia cieľa sú null. */
+  function telescope(t, latitude, longitude, tilt, targetName, eclipse = null) {
+    const e = ephemeris(t, tilt), lst = e.sidereal + longitude * RAD;
+    const zenith = [cosd(latitude) * Math.cos(lst), cosd(latitude) * Math.sin(lst), sind(latitude)];
+    const flat = 0.99330562, n = 1 / Math.sqrt(1 - (1 - flat) * zenith[2] ** 2); // sploštená Zem
+    const observer = [zenith[0] * n, zenith[1] * n, zenith[2] * n * flat];
+    let moonVector = e.moon.vector;
+    if (eclipse) {
+      const weight = Math.max(0, Math.min(1, (1 - Math.abs(t - eclipse.t)) / 0.8)); // ďalej od zatmenia oprava plynule zmizne
+      if (weight) moonVector = plus(moonVector, eclipseShift(eclipse, tilt), weight);
+    }
+    const toSun = plus(e.sun.vector, observer, -1), toMoon = plus(moonVector, observer, -1);
+    const target = direction(targetName === 'sun' ? toSun : toMoon);
+    const up = direction(plus([0, 0, 1], target, -target[2])), right = cross(target, up);
+    const project = (v) => {
+      const d = direction(v), depth = dot(d, target);
+      return depth < 0.99 ? null : { x: dot(d, right) / depth, y: dot(d, up) / depth };
+    };
+    const turn = (v) => Math.atan2(dot(v, right), dot(v, up)); // od smeru hore v smere hodín
+    const angle = turn(eclipticPole(e.tilt));
+    const apart = (a, b) => Math.atan2(Math.hypot(...cross(a, b)), dot(a, b));
+
+    const sunDistance = Math.hypot(...e.sun.vector), moonDistance = Math.hypot(...moonVector);
+    const sunRadius = Math.asin(SUN_RADIUS / Math.hypot(...toSun)), moonRadius = Math.asin(MOON_RADIUS / Math.hypot(...toMoon));
+    // Tieň Zeme vo vzdialenosti Mesiaca, zväčšený o atmosféru (Danjon)
+    const toShadow = plus(times(e.sun.vector, -moonDistance / sunDistance), observer, -1), shadowDistance = Math.hypot(...toShadow);
+    const umbra = (1.01 - moonDistance * (SUN_RADIUS - 1) / sunDistance) / shadowDistance;
+    const penumbra = (1.01 + moonDistance * (SUN_RADIUS + 1) / sunDistance) / shadowDistance;
+    const light = direction(plus(toSun, toMoon, -1));
+
+    const sunPlace = project(toSun), moonPlace = project(toMoon), shadowPlace = project(toShadow);
+    const sunGap = apart(toSun, toMoon), shadowGap = apart(toShadow, toMoon);
+    return {
+      sun: sunPlace && { ...sunPlace, r: sunRadius, angle },
+      moon: moonPlace && { ...moonPlace, r: moonRadius, angle, light: turn(light), facing: -dot(light, direction(toMoon)) },
+      shadow: shadowPlace && { ...shadowPlace, umbra, penumbra },
+      horizon: { altitude: Math.asin(unit(dot(target, zenith))), x: dot(zenith, right), y: dot(zenith, up) },
+      radius: targetName === 'sun' ? sunRadius : moonRadius,
+      solar: {
+        gap: sunGap / sunRadius, covered: overlap(sunRadius, moonRadius, sunGap),
+        magnitude: (sunRadius + moonRadius - sunGap) / (2 * sunRadius),
+        kind: sunGap >= sunRadius + moonRadius ? '' : sunGap <= moonRadius - sunRadius ? 'T' : sunGap <= sunRadius - moonRadius ? 'A' : 'P',
+      },
+      lunar: {
+        covered: overlap(moonRadius, umbra, shadowGap), magnitude: (umbra + moonRadius - shadowGap) / (2 * moonRadius),
+        kind: shadowGap >= penumbra + moonRadius ? '' : shadowGap >= umbra + moonRadius ? 'N' : shadowGap <= umbra - moonRadius ? 'T' : 'P',
+      },
+    };
+  }
+
   /** Úplný stav simulácie v čase t; texty sú kľúče prekladov. */
   function model(t, latitude = 48.15, longitude = 17.107, tilt = null) {
     validateTime(t);
@@ -302,7 +385,7 @@
     };
   }
 
-  const api = { TAU, RAD, MONTH, parseLocal, localParts, ephemeris, skyAt, seekPhase, seekPhaseDay, ageDays, dayData, model };
+  const api = { TAU, RAD, MONTH, parseLocal, localParts, ephemeris, skyAt, seekPhase, seekPhaseDay, ageDays, dayData, telescope, model };
   root.Astronomy = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

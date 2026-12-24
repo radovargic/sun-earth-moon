@@ -3,7 +3,7 @@
 
   const $ = (selector) => document.querySelector(selector);
   const $$ = (selector) => document.querySelectorAll(selector);
-  const { TAU, RAD, MONTH, parseLocal, seekPhase, seekPhaseDay, localParts, model } = window.Astronomy;
+  const { TAU, RAD, MONTH, parseLocal, seekPhase, seekPhaseDay, localParts, telescope, model } = window.Astronomy;
   const { t: tr, number } = window.I18n;
 
   /** Aktuálny okamih v dňoch od 1. 1. 1970 UTC. Mimo rokov 1900–2100 (zle nastavené hodiny) platí pevný dátum. */
@@ -102,12 +102,12 @@
 
   const AXIS = '#7dea8f'; // os otáčania Zeme vo všetkých schémach
 
-  function drawScene(s) {
+  function drawScene(s, sunView) {
     const target = setup('#scene');
     if (!target) return;
     const [c, w, h] = target, compact = w < 430;
     drawSystem(c, s, compact ? w : w * 0.49, h, compact);
-    drawSkyMap(c, s, w, h, compact);
+    drawSkyMap(c, s, w, h, compact, sunView);
   }
 
   function drawSystem(c, s, split, h, compact) {
@@ -211,7 +211,7 @@
   }
 
   /** Mapa oblohy pri pohľade nahor: sever hore, východ vľavo, západ vpravo. */
-  function drawSkyMap(c, s, w, h, compact) {
+  function drawSkyMap(c, s, w, h, compact, sunView) {
     const split = w * 0.49, left = compact ? 16 : split + 24, top = compact ? 375 : 25;
     const width = compact ? w - 32 : w - left - 20, right = left + width;
     if (!compact) line(c, split, 20, split, h - 15, '#2b3d59');
@@ -266,9 +266,19 @@
         prev = next;
       }
     }
-    if (s.sun.altitude >= -1e-9) sun(c, ...position(s.sun), 15);
     // Horná strana disku smeruje na mape k zenitu, teda do stredu kruhu.
-    if (s.moon.altitude >= -1e-9) moon(c, ...position(s.moon), 16, s.diskPhase, s.moon.rotation + Math.PI - s.moon.azimuth);
+    const sunUp = s.sun.altitude >= -1e-9, moonUp = s.moon.altitude >= -1e-9, r0 = 8;
+    const drawMoon = (x, y) => moon(c, x, y, r0, s.diskPhase, s.moon.rotation + Math.PI - s.moon.azimuth);
+    if (sunUp && sunView.solar.kind) {
+      // Zatmenie: kotúče sú zväčšené, vzdialenosť medzi nimi preto v rovnakej mierke ako ich veľkosť
+      const [x, y] = position(s.sun), [X, Y] = position(s.moon), d = Math.hypot(X - x, Y - y) || 1, gap = sunView.solar.gap * r0;
+      sun(c, x, y, r0);
+      drawMoon(x + (X - x) / d * gap, y + (Y - y) / d * gap);
+    } else {
+      // Mimo zatmenia Mesiac Slnko nezakrýva, aj keď sa zväčšené kotúče prekrývajú
+      if (moonUp) drawMoon(...position(s.moon));
+      if (sunUp) sun(c, ...position(s.sun), r0);
+    }
     c.restore();
 
     const bottom = y0 + R, diskX = left + width * 0.76, diskY = bottom + 94;
@@ -280,6 +290,150 @@
     text(c, s.moon.zenith ? tr('cAtZenith') : `${tr('cAltitude')} ${number(s.moon.altitude / RAD, 1)}°`, left, bottom + 113, 11, undefined, 'left', textWidth);
     text(c, tr('cAngles'), left, bottom + 151, 10, undefined, 'left', width);
     text(c, tr('cCircles'), left, bottom + 170, 10, undefined, 'left', width);
+  }
+
+  // ---- Ďalekohľad --------------------------------------------------------
+
+  let view = 'sun', zoom = 2.5;
+  const photos = {};
+  for (const name of ['sun', 'moon']) {
+    photos[name] = new Image();
+    photos[name].onload = () => { if (state) render(); };
+    photos[name].src = `img/${name}.jpg`;
+  }
+
+  /** Snímka kotúča orezaná na kruh; kým sa nenačíta, jednofarebný kruh. */
+  function disc(c, name, x, y, r, angle, color) {
+    circle(c, x, y, r, color);
+    if (!photos[name].complete || !photos[name].naturalWidth) return;
+    c.save();
+    c.beginPath();
+    c.arc(x, y, r, 0, TAU);
+    c.clip();
+    c.translate(x, y);
+    c.rotate(angle);
+    c.drawImage(photos[name], -r, -r, 2 * r, 2 * r);
+    c.restore();
+  }
+
+  function drawTelescope(v) {
+    const target = setup('#telescope');
+    if (!target) return;
+    const [c, w, h] = target, R = Math.min(w, h) / 2 - 3, x0 = w / 2, y0 = h / 2;
+    const scale = R / (1.5 / zoom * RAD); // zorné pole 3° pri priblížení 1×
+    const at = (p) => [x0 + p.x * scale, y0 - p.y * scale];
+    c.save();
+    c.beginPath();
+    c.arc(x0, y0, R, 0, TAU);
+    c.clip();
+    c.fillStyle = '#05070d';
+    c.fillRect(0, 0, w, h);
+
+    if (v.sun) {
+      const [x, y] = at(v.sun), r = v.sun.r * scale, total = v.solar.kind === 'T';
+      const glow = c.createRadialGradient(x, y, r * 0.95, x, y, r * (total ? 2.6 : 1.25));
+      glow.addColorStop(0, total ? '#f4f7ffdd' : '#ffb84a55');
+      if (total) glow.addColorStop(0.25, '#cfdcff55');
+      glow.addColorStop(1, total ? '#cfdcff00' : '#ffb84a00');
+      circle(c, x, y, r * 2.6, glow);
+      disc(c, 'sun', x, y, r, v.sun.angle, '#ffc75a');
+      const limb = c.createRadialGradient(x, y, 0, x, y, r); // stmavnutie Slnka k okraju
+      limb.addColorStop(0, '#00000000');
+      limb.addColorStop(0.7, '#5a1c0022');
+      limb.addColorStop(1, '#5a1c0099');
+      circle(c, x, y, r, limb);
+    }
+
+    if (v.moon) {
+      const [x, y] = at(v.moon), r = v.moon.r * scale;
+      disc(c, 'moon', x, y, r, v.moon.angle, '#b5b3ad');
+      c.save();
+      c.beginPath();
+      c.arc(x, y, r + 0.5, 0, TAU);
+      c.clip();
+      // Nočná strana: vrstvy s mierne posunutou hranicou svetla dávajú mäkký prechod
+      c.save();
+      c.translate(x, y);
+      c.rotate(v.moon.light - Math.PI / 2); // os x smeruje k Slnku
+      c.fillStyle = 'rgba(4, 6, 12, 0.42)';
+      for (let k = -3; k <= 3; k++) {
+        const lit = Math.max(-1, Math.min(1, v.moon.facing + (Math.abs(v.moon.facing) < 0.999 ? k * 0.02 : 0)));
+        c.beginPath();
+        c.arc(0, 0, r + 1, Math.PI / 2, Math.PI * 1.5);
+        c.ellipse(0, 0, Math.abs(lit) * (r + 1), r + 1, 0, -Math.PI / 2, Math.PI / 2, lit > 0);
+        c.fill();
+      }
+      c.restore();
+      if (v.shadow) { // tieň Zeme na povrchu Mesiaca
+        const [sx, sy] = at(v.shadow), P = v.shadow.penumbra * scale, edge = v.shadow.umbra / v.shadow.penumbra;
+        const shade = c.createRadialGradient(sx, sy, 0, sx, sy, P);
+        shade.addColorStop(0, '#6b2413');
+        shade.addColorStop(edge * 0.75, '#9a3d20');
+        shade.addColorStop(edge * 0.97, '#a8583a');
+        shade.addColorStop(Math.min(0.99, edge * 1.03), '#8f8a88');
+        shade.addColorStop(1, '#ffffff');
+        c.globalCompositeOperation = 'multiply';
+        circle(c, sx, sy, P, shade);
+      }
+      c.restore();
+      // Mesiac pri Slnku je v skutočnosti neviditeľný, obrys ukazuje, kde je
+      if (v.moon.facing < -0.99 && !'TA'.includes(v.solar.kind || '-')) ring(c, x, y, r, '#8fa3c477', [3, 4]);
+    }
+
+    if (v.shadow && view === 'moon') {
+      const [x, y] = at(v.shadow);
+      for (const [key, color] of [['umbra', '#e08a6b'], ['penumbra', '#8f9bb0']]) {
+        const r = v.shadow[key] * scale;
+        ring(c, x, y, r, color + '99', [4, 5]);
+        const label = tr(key === 'umbra' ? 'tUmbra' : 'tPenumbra');
+        if (y - r > y0 - R * 0.85) text(c, label, x, y - r + 13, 10, color, 'center');
+        else if (y + r < y0 + R * 0.85) text(c, label, x, y + r - 6, 10, color, 'center');
+      }
+    }
+
+    // Zem pod obzorom: polrovina kolmá na smer k zenitu
+    const { altitude, x: hx, y: hy } = v.horizon, slope = Math.hypot(hx, hy);
+    if (slope > 0.05 && Math.abs(altitude) < 0.2) {
+      c.save();
+      c.translate(x0, y0);
+      c.rotate(Math.atan2(hx, hy));
+      const y = altitude / slope * scale;
+      c.fillStyle = '#26332ccc';
+      c.fillRect(-2 * R, y, 4 * R, Math.max(0, 4 * R - y));
+      line(c, -2 * R, y, 2 * R, y, '#8aa9a8');
+      c.restore();
+    }
+    c.restore();
+    ring(c, x0, y0, R + 1, '#3b5070', [], 2);
+    text(c, 'N', x0, y0 - R + 13, 10, '#91a7c5', 'center');
+  }
+
+  function ring(c, x, y, r, color, dash = [], width = 1) {
+    c.beginPath();
+    c.setLineDash(dash);
+    c.arc(x, y, r, 0, TAU);
+    c.strokeStyle = color;
+    c.lineWidth = width;
+    c.stroke();
+    c.setLineDash([]);
+  }
+
+  function renderTelescope(s, v) {
+    drawTelescope(v);
+    $$('[data-target]').forEach((b) => b.classList.toggle('active', b.dataset.target === view));
+    setText('#field', tr('field', { value: number(3 / zoom, 1) }));
+    const percent = (value) => number(value > 0.999 && value < 1 ? 99.9 : value * 100, value < 1 && value > 0 ? 1 : 0);
+    const { solar, lunar } = v;
+    let detail;
+    if (view === 'sun') {
+      setText('#telescope-status', tr('viewSun' + solar.kind));
+      detail = solar.kind ? tr('sunCovered', { percent: percent(solar.covered) }) : tr('sunClear', { value: number(solar.gap * v.radius / RAD, 1) });
+    } else {
+      setText('#telescope-status', tr('viewMoon' + lunar.kind));
+      detail = lunar.kind === 'N' ? tr('moonPenumbra') : lunar.kind ? tr('moonCovered', { percent: percent(lunar.covered) })
+        : tr('moonClear', { percent: number(s.illumination * 100, 1) });
+    }
+    setText('#telescope-detail', detail + (v.horizon.altitude < -v.radius ? ' ' + tr('belowHorizon') : ''));
   }
 
   function drawTimeline(s) {
@@ -462,7 +616,10 @@
     $$('[data-lon]').forEach((b) => b.classList.toggle('active',
       Math.abs(s.latitude - b.dataset.lat) < 1e-6 && Math.abs(s.longitude - b.dataset.lon) < 1e-6));
 
-    drawScene(s);
+    const near = window.Eclipses.near(time), look = (name) => telescope(time, latitude, longitude, tilt, name, near);
+    const sunView = look('sun');
+    drawScene(s, sunView);
+    renderTelescope(s, view === 'sun' ? sunView : look('moon'));
     drawTimeline(s);
     drawSeasons(s);
     drawMeridian(s);
@@ -544,6 +701,14 @@
     };
   });
 
+  function setView(name, nextZoom = zoom) {
+    view = name;
+    zoom = nextZoom;
+    $('#zoom').value = zoom;
+  }
+  $$('[data-target]').forEach((b) => { b.onclick = () => { setView(b.dataset.target); render(); }; });
+  $('#zoom').oninput = (e) => { zoom = Number(e.target.value); render(); };
+
   let pointed = false; // výber myšou alebo dotykom pustí fokus, aby hneď fungoval medzerník
   $('#eclipse').onpointerdown = () => { pointed = true; };
   $('#eclipse').onkeydown = () => { pointed = false; };
@@ -557,6 +722,8 @@
     ({ latitude, longitude } = chosen);
     $('#latitude').value = $('#latnum').value = latitude;
     $('#longitude').value = longitude;
+    $('#speed').value = $('#speed').options[0].value; // hodina za 30 s, aby bolo vidno priebeh
+    setView(chosen.body === 'S' ? 'sun' : 'moon', chosen.body === 'S' ? 2.5 : 1.4);
     advance(() => chosen.t);
   };
 

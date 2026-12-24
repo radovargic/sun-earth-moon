@@ -6,7 +6,7 @@
   <title>Sun, Earth and Moon</title>
   <meta name="description" content="Interactive simulation of the Sun, Earth and Moon: Moon phases, seasons, and the local sky for any date and place.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%2326314a'/%3E%3Cpath d='M16 2a14 14 0 0 1 0 28z' fill='%23edf0dc'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=2.9">
+  <link rel="stylesheet" href="style.css?v=3.1">
 </head>
 <body>
 <main>
@@ -41,6 +41,7 @@
         <button id="play"></button>
         <label><span data-i18n="speed"></span>
           <select id="speed">
+            <option value="0.001388889" data-i18n="speed0"></option>
             <option value="0.0083333333" data-i18n="speed1"></option>
             <option value="0.0333333333" data-i18n="speed2" selected></option>
             <option value="0.1" data-i18n="speed3"></option>
@@ -100,6 +101,18 @@
 
     <section class="column right-column" data-i18n-label="rightColumn">
       <div class="card"><canvas id="scene" role="img" data-i18n-label="sceneLabel"></canvas></div>
+      <div class="card telescope">
+        <canvas id="telescope" role="img" data-i18n-label="telescopeLabel"></canvas>
+        <div class="telescope-side">
+          <span class="telescope-title" data-i18n="telescope"></span>
+          <div class="telescope-target"><button data-target="sun" data-i18n="telescopeSun"></button> <button data-target="moon" data-i18n="telescopeMoon"></button></div>
+          <label><span data-i18n="zoom"></span> <input id="zoom" type="range" min="1" max="8" step="0.1" value="2.5"></label>
+          <small id="field"></small>
+          <b id="telescope-status"></b>
+          <small id="telescope-detail"></small>
+          <small class="muted" data-i18n="telescopeNote"></small>
+        </div>
+      </div>
       <div class="card stats">
         <div class="stat"><span data-i18n="moonPhase"></span><b id="phase"></b><small id="lit"></small></div>
         <div class="stat"><span data-i18n="sun"></span><b id="sunevents"></b><small id="sunstatus"></small></div>
@@ -118,9 +131,9 @@
     </section>
   </div>
 </main>
-<script src="js/astronomy.js?v=2.9"></script>
-<script src="js/eclipses.js?v=2.9"></script>
-<script src="js/i18n.js?v=2.9"></script>
-<script src="js/app.js?v=2.9"></script>
+<script src="js/astronomy.js?v=3.1"></script>
+<script src="js/eclipses.js?v=3.1"></script>
+<script src="js/i18n.js?v=3.1"></script>
+<script src="js/app.js?v=3.1"></script>
 </body>
 </html>

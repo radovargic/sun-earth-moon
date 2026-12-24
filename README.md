@@ -16,7 +16,8 @@ Approximate ephemerides for 1900–2100 after [Paul Schlyter](https://stjarnhiml
 Rising and setting refer to the geometric centre of the body, without refraction.
 Times are always in the Europe/Bratislava zone.
 Eclipse times and places for 2023–2040 (`js/eclipses.js`) are Eclipse Predictions by Fred Espenak, NASA's GSFC, from the [NASA eclipse site](https://eclipse.gsfc.nasa.gov).
-Eclipse shadows, libration and terrain are not shown, and sizes and distances are not to scale.
+The telescope window shows the Sun and Moon to scale, including the Earth's shadow. Images: Moon – NASA's Scientific Visualization Studio (LRO, CGI Moon Kit); Sun – courtesy of NASA/SDO and the AIA, EVE, and HMI science teams.
+Libration and terrain are not shown, and sizes and distances are not to scale.
 
 ## Run and test locally
 

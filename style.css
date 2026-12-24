@@ -89,3 +89,9 @@ canvas { width: 100%; display: block; }
   #latitude { width: 125px; }
   .time-controls button { flex-grow: 1; }
 }
+
+/* Ďalekohľad */
+.telescope { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+#telescope { width: 300px; height: 300px; flex: none; margin: 0 auto; }
+.telescope-side { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 9px; }
+.telescope-title { font-size: 12px; color: #7fe0d4; }

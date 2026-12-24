@@ -100,6 +100,20 @@ for (const e of E.list) {
   else assert(separation > 178.4 && moon.altitude > 89 * A.RAD, `${id}: ${separation}`);
   assert(e.place.en && e.place.sk, id);
 }
+// 8. Ďalekohľad: druh a veľkosť zatmenia ako v katalógu NASA, o deň skôr a neskôr žiadne zatmenie
+let worst = 0;
+for (const e of E.list) {
+  const id = `${new Date(e.t * 86400000).toISOString()} ${e.body}${e.kind}`, key = e.body === 'S' ? 'solar' : 'lunar';
+  const look = (t) => A.telescope(t, e.latitude, e.longitude, null, e.body === 'S' ? 'sun' : 'moon', E.near(t))[key];
+  const best = look(e.t);
+  assert.strictEqual(best.kind, e.kind === 'H' ? 'T' : e.kind, `${id}: ${JSON.stringify(best)}`);
+  if (e.body === 'M' || e.kind === 'P') {
+    worst = Math.max(worst, Math.abs(best.magnitude - e.magnitude));
+    assert(Math.abs(best.magnitude - e.magnitude) < 0.03, `${id}: ${best.magnitude} ${e.magnitude}`);
+  }
+  for (const shift of [-0.99, -0.3, 0.3, 0.99]) assert.strictEqual(look(e.t + shift).kind, '', id);
+}
+console.log(`Ďalekohľad: druh zatmenia sedí vždy, veľkosť sa líši najviac o ${worst.toFixed(3)}`);
 assert(E.list.every((e, i) => !i || e.t > E.list[i - 1].t));
 const listed = E.around(Date.parse('2026-12-24T12:00Z') / 86400000);
 assert(listed.past.length === 10 && listed.future.length === 10);
