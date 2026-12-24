@@ -5,10 +5,15 @@
   const $$ = (selector) => document.querySelectorAll(selector);
   const { TAU, RAD, MONTH, parseLocal, seekPhase, model } = window.Astronomy;
   const { t: tr, number } = window.I18n;
-  const START = '2026-11-01T18:00';
+
+  /** Aktuálny okamih v dňoch od 1. 1. 1970 UTC. Mimo rokov 1900–2100 (zle nastavené hodiny) platí pevný dátum. */
+  const now = () => {
+    const t = Date.now() / 86400000;
+    try { model(t); return t; } catch (e) { return parseLocal('2026-11-01T18:00'); }
+  };
 
   let latitude = 48.15, longitude = 17.107, tilt = null; // tilt null = skutočný sklon pre dátum
-  let time = parseLocal(START), state = null, playing = true;
+  let time = now(), state = null, playing = true;
   let last = performance.now(), errorKey = '';
 
   // ---- Kreslenie ---------------------------------------------------------
@@ -442,7 +447,7 @@
   const setDateTime = (date, clockTime) => change({ local: `${date}T${clockTime}` });
 
   $('#play').onclick = () => { playing = !playing; render(); };
-  $('#reset').onclick = () => { tilt = null; change({ local: START }); };
+  $('#reset').onclick = () => { tilt = null; advance(now); };
   $('#date').onchange = (e) => { if (e.target.value) setDateTime(e.target.value, state.local.time); };
   $('#time').onchange = (e) => { if (e.target.value) setDateTime(state.local.date, e.target.value); };
   $('#hour').oninput = (e) => setDateTime(state.local.date, clock(Math.min(23.9833, Number(e.target.value))));
