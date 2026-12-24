@@ -298,41 +298,46 @@
     if (document.activeElement !== $(selector)) $(selector).value = value;
   }
 
+  /** Text prepíše len pri zmene: ak sa vymení počas stlačenia myši, Safari kliknutie na tlačidlo zahodí. */
+  function setText(selector, value) {
+    if ($(selector).textContent !== value) $(selector).textContent = value;
+  }
+
   function render() {
     const s = state;
-    $('#play').textContent = tr(playing ? 'pause' : 'play');
+    setText('#play', tr(playing ? 'pause' : 'play'));
     $('#play').classList.toggle('active', playing);
-    $('#error').textContent = errorKey && tr(errorKey);
+    setText('#error', errorKey && tr(errorKey));
     if (!s) return;
 
     const list = (hours) => hours.map(clock).join(', ');
     const position = (body, y) => tr(body + (Math.abs(y) < 0.002 ? 'On' : y > 0 ? 'Above' : 'Below'));
-    $('#clock').textContent = `${window.I18n.date(s.local.date)} · ${s.local.time.slice(0, 5)} ${s.local.zone}`;
+    setText('#clock', `${window.I18n.date(s.local.date)} · ${s.local.time.slice(0, 5)} ${s.local.zone}`);
     setValue('#hour', s.local.hour);
     setValue('#date', s.local.date);
     setValue('#time', s.local.time.slice(0, 5));
     setValue('#age', s.phase / TAU * MONTH);
 
-    $('#phase').textContent = tr(s.phaseKey);
-    $('#lit').textContent = tr('lit', { percent: number(s.illumination * 100, 1), age: number(s.age, 1) });
-    $('#sunevents').textContent = s.solarStatus ? tr(s.solarStatus)
-      : `${s.sunrise.length ? list(s.sunrise) + ' ↗' : tr('noSunrise')} · ${s.sunset.length ? list(s.sunset) + ' ↘' : tr('noSunset')}`;
-    $('#sunstatus').textContent = position('sun', s.sun.y);
-    $('#moonstatus').textContent = position('moon', s.moon.y);
-    $('#rise').textContent = list(s.moonrise) || tr('noEvent');
-    $('#set').textContent = list(s.moonset) || tr('noEvent');
+    setText('#phase', tr(s.phaseKey));
+    setText('#lit', tr('lit', { percent: number(s.illumination * 100, 1), age: number(s.age, 1) }));
+    setText('#sunevents', s.solarStatus ? tr(s.solarStatus)
+      : `${s.sunrise.length ? list(s.sunrise) + ' ↗' : tr('noSunrise')} · ${s.sunset.length ? list(s.sunset) + ' ↘' : tr('noSunset')}`);
+    setText('#sunstatus', position('sun', s.sun.y));
+    setText('#moonstatus', position('moon', s.moon.y));
+    setText('#rise', list(s.moonrise) || tr('noEvent'));
+    setText('#set', list(s.moonset) || tr('noEvent'));
 
     if (tilt === null) $('#tilt').value = s.tilt;
     $('#realtilt').classList.toggle('active', tilt === null);
-    $('#tiltlabel').textContent = `${number(s.tilt, 2)}° · ${tr(tilt === null ? 'tiltReal' : 'tiltExperiment')}`;
-    $('#seasoninfo').textContent = tr('seasonInfo', {
+    setText('#tiltlabel', `${number(s.tilt, 2)}° · ${tr(tilt === null ? 'tiltReal' : 'tiltExperiment')}`);
+    setText('#seasoninfo', tr('seasonInfo', {
       season: tr(s.season), hemisphere: tr(s.latitude < 0 ? 'seasonSouth' : 'seasonNorth'),
       sun: number(s.sun.dec / RAD, 1), moon: number(s.moon.dec / RAD, 1),
-    });
+    }));
 
     const side = s.latitude > 0 ? 'North' : s.latitude < 0 ? 'South' : 'Equator';
-    $('#latlabel').textContent = `${number(Math.abs(s.latitude), 2)}° ${tr('lat' + side)}`;
-    $('#hemisphere').textContent = tr('hemi' + side);
+    setText('#latlabel', `${number(Math.abs(s.latitude), 2)}° ${tr('lat' + side)}`);
+    setText('#hemisphere', tr('hemi' + side));
     $$('[data-lon]').forEach((b) => b.classList.toggle('active',
       Math.abs(s.latitude - b.dataset.lat) < 1e-6 && Math.abs(s.longitude - b.dataset.lon) < 1e-6));
 
