@@ -38,6 +38,21 @@ assert.throws(() => A.parseLocal('2101-01-01T00:00'), { key: 'errorRange' });
 assert.strictEqual(A.dayData('2026-03-29', 48.15, 17.107).timeline.length, 23 * 6 + 1);
 assert.strictEqual(A.dayData('2026-10-25', 48.15, 17.107).timeline.length, 25 * 6 + 1);
 
+// 4. Viditeľná polovica v schéme 01 súhlasí s mapou oblohy
+let moonDiffers = 0, checks = 0;
+for (const lat of [-90, -80, -33.93, 0, 48.15, 70, 90]) {
+  for (let i = 0; i < 2000; i++) {
+    const m = A.model(A.parseLocal('2026-01-01T00:00') + i * 0.1827, lat, 17.107);
+    if (Math.abs(m.sun.y) > 1e-3) assert.strictEqual(Math.cos(m.view.angle) > 0, m.sun.y > 0, `Slnko, šírka ${lat}, krok ${i}`);
+    checks++;
+    if ((Math.cos(m.view.angle - m.phase) > 0) !== m.moon.y > 0) {
+      moonDiffers++;
+      assert(Math.abs(m.moon.altitude) < 7 * A.RAD, `Mesiac, šírka ${lat}, krok ${i}`); // šírka Mesiaca do 5,3° a paralaxa do 1°
+    }
+  }
+}
+console.log(`Viditeľná polovica: Slnko súhlasí vždy, Mesiac sa líši v ${(100 * moonDiffers / checks).toFixed(1)} % prípadov, vždy tesne pri obzore`);
+
 const start = Date.now();
 const t0 = A.parseLocal('2026-01-01T00:00');
 for (let i = 0; i < 365; i++) A.model(t0 + i);

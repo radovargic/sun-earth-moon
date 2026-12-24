@@ -106,6 +106,7 @@
   function drawSystem(c, s, split, h, compact) {
     const cx = split * (compact ? 0.37 : 0.48), cy = compact ? 174 : 205;
     const R = Math.min(split * 0.24, 110), er = compact ? 24 : 31, sx = split - 30;
+    drawVisibleSky(c, s.view, cx, cy, sx - cx + 60, [0, 35, split, (compact ? 298 : h - 58) - 35]);
     text(c, tr('cSystem'), 12, 25, 11, '#7fe0d4');
     sun(c, sx, cy, 28);
     text(c, tr('cSun'), sx, cy + 53, 12, '#ffd675', 'center');
@@ -125,14 +126,45 @@
     const mx = cx + R * Math.cos(s.phase), my = cy - R * Math.sin(s.phase);
     line(c, cx, cy, mx, my, '#b5c7de55', 1, [3, 5]);
     litBall(c, mx, my, 15, '#344259', '#edf0dc');
-    text(c, tr('cMoon'), mx, my - 25, 11, '#d9e4f4', 'center');
+    text(c, tr('cMoon'), mx, my + (my > cy ? 32 : -25), 11, '#d9e4f4', 'center');
 
-    const projected = er * Math.cos(s.latitude * RAD);
-    const dx = projected * Math.cos(s.observer), dy = -projected * Math.sin(s.observer);
-    line(c, cx, cy, cx + dx * 1.65, cy + dy * 1.65, '#ff8d8d', 2);
-    circle(c, cx + dx, cy + dy, 5, '#ff8d8d');
-    text(c, tr('cObserver'), 20, compact ? 318 : h - 22, 12, '#ff9b9b');
-    text(c, tr('cRotation'), 20, compact ? 340 : h - 3, 11);
+    const ux = Math.cos(s.view.angle), uy = -Math.sin(s.view.angle), surface = er * s.view.radius;
+    line(c, cx, cy, cx + ux * (surface + 18), cy + uy * (surface + 18), '#ff8d8d', 2);
+    circle(c, cx + ux * surface, cy + uy * surface, 5, '#ff8d8d');
+    const legend = compact ? 350 : h - 3;
+    text(c, tr('cObserver'), 20, legend - 38, 12, '#ff9b9b');
+    c.fillStyle = '#ff8d8d55';
+    c.fillRect(20, legend - 28, 9, 9);
+    text(c, tr('cVisible'), 34, legend - 19, 11, '#ffb2a6', 'left', split - 44);
+    text(c, tr('cRotation'), 20, legend, 11);
+  }
+
+  /** Polrovina, ktorú má pozorovateľ nad obzorom; to isté, čo ukazuje mapa oblohy. */
+  function drawVisibleSky(c, view, cx, cy, reach, area) {
+    if (view.radius < 1e-6) return; // obzor splýva s rovinou schémy
+    const a = -view.angle, ex = Math.cos(a - Math.PI / 2), ey = Math.sin(a - Math.PI / 2);
+    c.save();
+    c.beginPath();
+    c.rect(...area);
+    c.clip();
+    const glow = c.createRadialGradient(cx, cy, 0, cx, cy, reach);
+    glow.addColorStop(0, '#ff8d8d50');
+    glow.addColorStop(0.7, '#ff8d8d26');
+    glow.addColorStop(1, '#ff8d8d00');
+    c.beginPath();
+    c.arc(cx, cy, reach, a - Math.PI / 2, a + Math.PI / 2);
+    c.closePath();
+    c.fillStyle = glow;
+    c.fill();
+    const edge = reach * 0.8;
+    line(c, cx - ex * edge, cy - ey * edge, cx + ex * edge, cy + ey * edge, '#ff9b9b88', 1, [5, 4]);
+    // Svetové strany obzoru ako na mape; pri póloch, kde to smer neurčuje, sa nekreslia.
+    if (Math.abs(state.latitude) < 89.5 && Math.abs(view.east) > 0.5) {
+      const side = view.east > 0 ? 1 : -1, d = 62, off = 16;
+      text(c, tr('cEastShort'), cx + ex * d * side + off * Math.cos(a), cy + ey * d * side + off * Math.sin(a) + 4, 11, '#ffb2a6', 'center');
+      text(c, tr('cWestShort'), cx - ex * d * side + off * Math.cos(a), cy - ey * d * side + off * Math.sin(a) + 4, 11, '#ffb2a6', 'center');
+    }
+    c.restore();
   }
 
   /** Mapa oblohy pri pohľade nahor: sever hore, východ vľavo, západ vpravo. */

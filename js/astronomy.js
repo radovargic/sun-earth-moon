@@ -247,6 +247,21 @@
     return Math.atan2(-up, right) - (Math.sin(phase) >= 0 ? 0 : Math.PI);
   }
 
+  /** Pohľad pozorovateľa v rovine ekliptiky (schéma 01), uhly od smeru k Slnku proti smeru hodín.
+      Obzor pretína ekliptiku v dvoch protiľahlých bodoch, preto je viditeľná vždy presne polovica roviny:
+      do 90° na obe strany od priemetu zenitu. Slnko je v nej práve vtedy, keď je nad obzorom. */
+  function eclipticView(e, longitude, latitude) {
+    const lst = e.sidereal + longitude * RAD, z = sind(latitude);
+    const x = cosd(latitude) * Math.cos(lst), y = cosd(latitude) * Math.sin(lst);
+    const zenithY = y * cosd(e.tilt) + z * sind(e.tilt);
+    const lon = Math.atan2(zenithY, x);
+    return {
+      angle: mod(lon - e.slon, TAU),
+      radius: Math.hypot(x, zenithY), // priemet polohy na povrchu, Zem má polomer 1
+      east: Math.sin(lon) * Math.sin(lst) + Math.cos(lon) * cosd(e.tilt) * Math.cos(lst), // východná zložka smeru angle + 90°
+    };
+  }
+
   /** Úplný stav simulácie v čase t; texty sú kľúče prekladov. */
   function model(t, latitude = 48.15, longitude = 17.107, tilt = null) {
     validateTime(t);
@@ -257,6 +272,7 @@
       t, latitude, longitude, sun, moon, local, tilt: e.tilt,
       phase: e.phase, diskPhase: e.diskPhase, phaseKey: phaseKey(e.phase / TAU),
       illumination: e.illumination, age: ageDays(t), sunLongitude: e.slon,
+      view: eclipticView(e, longitude, latitude),
       observer: mod(e.sidereal + longitude * RAD - e.sun.ra, TAU),
       season: ['spring', 'summer', 'autumn', 'winter'][season],
       ...dayData(local.date, latitude, longitude, tilt),
