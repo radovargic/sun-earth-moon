@@ -15,7 +15,8 @@ Everything runs in the browser, with no server and no libraries.
 Approximate ephemerides for 1900–2100 after [Paul Schlyter](https://stjarnhimlen.se/comp/ppcomp.html), including the main lunar perturbations and parallax.
 Rising and setting refer to the geometric centre of the body, without refraction.
 Times are always in the Europe/Bratislava zone.
-Eclipses, libration and terrain are not shown, and sizes and distances are not to scale.
+Eclipse times and places for 2023–2040 (`js/eclipses.js`) are Eclipse Predictions by Fred Espenak, NASA's GSFC, from the [NASA eclipse site](https://eclipse.gsfc.nasa.gov).
+Eclipse shadows, libration and terrain are not shown, and sizes and distances are not to scale.
 
 ## Run and test locally
 

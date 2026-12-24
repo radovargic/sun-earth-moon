@@ -3,7 +3,7 @@
 
   const $ = (selector) => document.querySelector(selector);
   const $$ = (selector) => document.querySelectorAll(selector);
-  const { TAU, RAD, MONTH, parseLocal, seekPhase, seekPhaseDay, model } = window.Astronomy;
+  const { TAU, RAD, MONTH, parseLocal, seekPhase, seekPhaseDay, localParts, model } = window.Astronomy;
   const { t: tr, number } = window.I18n;
 
   /** Aktuálny okamih v dňoch od 1. 1. 1970 UTC. Mimo rokov 1900–2100 (zle nastavené hodiny) platí pevný dátum. */
@@ -370,6 +370,48 @@
     circle(c, x, y, 4, '#ff9b9b');
   }
 
+  // ---- Zatmenia ----------------------------------------------------------
+
+  const eclipses = window.Eclipses.around(now()); // minulé a budúce vzhľadom na dnešok, nie na čas simulácie
+  let eclipse = null;
+
+  const eclipseName = (e) => tr('eclipse' + e.body, { kind: tr('kind' + e.kind) });
+  const eclipsePlace = (e) => e.place[document.documentElement.lang] || e.place.en;
+
+  function fillEclipses() {
+    const select = $('#eclipse');
+    select.replaceChildren(new Option(tr('eclipsePick'), ''));
+    for (const key of ['past', 'future']) {
+      const group = document.createElement('optgroup');
+      group.label = tr(key === 'past' ? 'eclipsePast' : 'eclipseFuture');
+      for (const e of eclipses[key]) {
+        const { date } = localParts(e.t);
+        group.append(new Option(`${e.body === 'S' ? '☀️' : '🌕'} ${window.I18n.date(date)} – ${eclipseName(e)}, ${eclipsePlace(e)}`, e.t));
+      }
+      select.append(group);
+    }
+  }
+
+  function eclipseText(e) {
+    const { time: at, zone } = localParts(e.t), low = e.body === 'S' && e.kind === 'P';
+    const digits = e.body === 'M' || low ? 0 : 2; // presnosť zdroja
+    const duration = e.duration < 600 ? `${Math.floor(e.duration / 60)} min ${e.duration % 60} s` : `${Math.round(e.duration / 60)} min`;
+    return tr('eclipseInfo', {
+      when: `${at.slice(0, 5)} ${zone}`,
+      place: eclipsePlace(e),
+      coords: `${tr(e.latitude < 0 ? 'coordS' : 'coordN', { value: number(Math.abs(e.latitude), digits) })}, ${tr(e.longitude < 0 ? 'coordW' : 'coordE', { value: number(Math.abs(e.longitude), digits) })}`,
+    }) + (e.duration ? tr('eclipseDuration' + (e.body === 'M' ? 'M' : e.kind === 'A' ? 'A' : 'T'), { time: duration }) : '')
+      + tr(low ? 'eclipseNoteLow' : 'eclipseNote' + (e.kind === 'N' ? 'N' : e.body));
+  }
+
+  /** Výber platí, kým sa čas nevzdiali o viac než pol dňa a nezmení sa miesto či sklon osi. */
+  function renderEclipse() {
+    if (eclipse && (Math.abs(time - eclipse.t) > 0.5 || latitude !== eclipse.latitude || longitude !== eclipse.longitude || tilt !== null)) eclipse = null;
+    const value = eclipse ? String(eclipse.t) : '';
+    if ($('#eclipse').value !== value) $('#eclipse').value = value;
+    setText('#eclipse-info', eclipse ? eclipseText(eclipse) : tr('eclipseHint'));
+  }
+
   // ---- Texty a hodnoty ---------------------------------------------------
 
   function setValue(selector, value) {
@@ -397,6 +439,7 @@
     setValue('#age', s.phase / TAU * MONTH);
 
     setText('#phase', tr(s.phaseKey));
+    renderEclipse();
     setText('#lit', tr('lit', { percent: number(s.illumination * 100, 1), age: number(s.age, 1) }));
     setText('#sunevents', s.solarStatus ? tr(s.solarStatus)
       : `${s.sunrise.length ? list(s.sunrise) + ' ↗' : tr('noSunrise')} · ${s.sunset.length ? list(s.sunset) + ' ↘' : tr('noSunset')}`);
@@ -501,6 +544,22 @@
     };
   });
 
+  let pointed = false; // výber myšou alebo dotykom pustí fokus, aby hneď fungoval medzerník
+  $('#eclipse').onpointerdown = () => { pointed = true; };
+  $('#eclipse').onkeydown = () => { pointed = false; };
+  $('#eclipse').onchange = (e) => {
+    if (pointed) e.target.blur();
+    const chosen = [...eclipses.past, ...eclipses.future].find((item) => String(item.t) === e.target.value);
+    if (!chosen) return;
+    eclipse = chosen;
+    playing = false;
+    tilt = null;
+    ({ latitude, longitude } = chosen);
+    $('#latitude').value = $('#latnum').value = latitude;
+    $('#longitude').value = longitude;
+    advance(() => chosen.t);
+  };
+
   function showPanel(sky) {
     document.body.classList.toggle('show-sky', sky);
     $('#show-sky').classList.toggle('active', sky);
@@ -511,7 +570,7 @@
   $('#show-sky').onclick = () => showPanel(true);
 
   $$('[data-lang]').forEach((b) => {
-    b.onclick = () => { window.I18n.setLang(b.dataset.lang); render(); };
+    b.onclick = () => { window.I18n.setLang(b.dataset.lang); fillEclipses(); render(); };
   });
 
   window.addEventListener('resize', render);
@@ -527,6 +586,7 @@
   });
 
   window.I18n.apply();
+  fillEclipses();
   change();
   requestAnimationFrame(tick);
 })();

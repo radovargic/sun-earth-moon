@@ -45,6 +45,9 @@ canvas { width: 100%; display: block; }
 #tiltlabel, #seasoninfo { font-size: 11px; }
 #seasoninfo { margin: 0; }
 #date-note { font-size: 10px; margin: 0; color: #a6bdd8; }
+.eclipse { width: 100%; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.eclipse select { flex: 1; min-width: 0; text-overflow: ellipsis; }
+#eclipse-info { flex-basis: 100%; font-size: 11px; margin: 0; }
 
 .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
 .stat { border-left: 2px solid #405a7b; padding-left: 9px; min-width: 0; }

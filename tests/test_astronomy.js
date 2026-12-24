@@ -90,6 +90,23 @@ for (let month = 0; month < 40; month++) {
   assert.strictEqual(A.localParts(gap).time, '02:30:00');
 }
 
+// 7. Zatmenia: v danom čase a mieste ich model naozaj ukazuje
+const E = require('../js/eclipses.js');
+for (const e of E.list) {
+  const { sun, moon } = A.model(e.t, e.latitude, e.longitude), id = `${new Date(e.t * 86400000).toISOString()} ${e.body}${e.kind}`;
+  const separation = Math.acos(Math.min(1, Math.sin(sun.altitude) * Math.sin(moon.altitude)
+    + Math.cos(sun.altitude) * Math.cos(moon.altitude) * Math.cos(sun.azimuth - moon.azimuth))) / A.RAD;
+  if (e.body === 'S') assert(separation < (e.kind === 'P' ? 0.5 : 0.1) && sun.altitude > -0.5 * A.RAD, `${id}: ${separation}`);
+  else assert(separation > 178.4 && moon.altitude > 89 * A.RAD, `${id}: ${separation}`);
+  assert(e.place.en && e.place.sk, id);
+}
+assert(E.list.every((e, i) => !i || e.t > E.list[i - 1].t));
+const listed = E.around(Date.parse('2026-12-24T12:00Z') / 86400000);
+assert(listed.past.length === 10 && listed.future.length === 10);
+assert.strictEqual(new Date(listed.past[0].t * 86400000).toISOString().slice(0, 10), '2026-08-28');
+assert.strictEqual(new Date(listed.future[0].t * 86400000).toISOString().slice(0, 10), '2027-02-06');
+console.log(`Zatmenia: ${E.list.length} súhlasí s modelom`);
+
 const start = Date.now();
 const t0 = A.parseLocal('2026-01-01T00:00');
 for (let i = 0; i < 365; i++) A.model(t0 + i);
