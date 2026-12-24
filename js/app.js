@@ -145,6 +145,12 @@
     text(c, tr('cRotation'), 20, legend, 11);
   }
 
+  /** Severný pól: miesto, kde os vychádza z povrchu Zeme. */
+  function poleDot(c, x, y) {
+    circle(c, x, y, 5, '#0b1c30');
+    circle(c, x, y, 3.5, AXIS);
+  }
+
   /** Os otáčania (zelená) a pozorovateľ s rovnobežkou, po ktorej ho Zem za deň obnesie (červené).
       Schéma je pohľad kolmo na rovinu obehu; čo je na odvrátenej strane Zeme, je len naznačené. */
   function drawGlobe(c, s, cx, cy, er) {
@@ -163,6 +169,7 @@
     const nx = n[0] + 9 * north.x / length, ny = n[1] - 9 * north.y / length;
     circle(c, nx, ny, 7, '#0b1c30');
     text(c, 'N', nx, ny + 4, 11, AXIS, 'center');
+    poleDot(c, ...at(north));
     const [x, y] = at(place);
     circle(c, x, y, 6.5, '#0b1c30');
     line(c, x, y, ...at(place, 1.6), place.z >= 0 ? '#ff8d8d' : '#ff8d8d88', 2);
@@ -171,6 +178,8 @@
       circle(c, x, y, 5, '#ff8d8d');
       circle(c, x, y, 3, '#153c5a');
     }
+    const [px, py] = at(north);
+    if (Math.hypot(px - x, py - y) < 6) circle(c, px, py, 2.5, AXIS); // pozorovateľ na póle: zelený stred v červenom bode
   }
 
   /** Polrovina, ktorú má pozorovateľ nad obzorom; to isté, čo ukazuje mapa oblohy. */
@@ -337,6 +346,7 @@
     text(c, 'N', cx + dx * k + 5, cy + dy * k, 10, AXIS);
     text(c, 'S', cx - dx * k - 7, cy - dy * k + 7, 10, AXIS);
     line(c, cx - dy * r, cy + dx * r, cx + dy * r, cy - dx * r, '#c2deea', 1, [3, 3]);
+    poleDot(c, cx + dx * r, cy + dy * r);
     text(c, `${tr('cTilt')} ${number(s.tilt, 2)}°`, half * 1.5, 178, 11, '#d8e8f8', 'center');
     text(c, tr('cProjection'), half * 1.5, 198, 9, '#91a7c5', 'center', half - 8);
   }
