@@ -68,6 +68,28 @@ for (const [day, x] of [['2026-06-21T12:00', 1], ['2026-12-21T12:00', -1]]) { //
   assert(n.x * x > 0.39 && Math.abs(n.y) < 0.02, day);
 }
 
+// 6. Posuvník fázy mení iba dátum, čas dňa ostáva a fáza je do pol dňa od žiadanej
+for (let i = 0; i < 1500; i++) {
+  const t = A.parseLocal('2026-01-01T00:07:31') + i * 0.7313, fraction = (i * 0.137) % 1;
+  const day = A.seekPhaseDay(t, fraction), exact = A.seekPhase(t, fraction);
+  assert.strictEqual(A.localParts(day).time, A.localParts(t).time);
+  const limit = A.localParts(t).time.startsWith('02:') ? 1.05 : 0.55; // deň s vynechanou hodinou sa preskočí
+  assert(Math.abs(day - exact) < limit, `${i}: ${day - exact}`);
+}
+// Ťahanie posuvníka po kroku 0,5 nepreskočí žiadny deň ani sa nevráti
+for (let month = 0; month < 40; month++) {
+  let t = A.seekPhaseDay(A.parseLocal('2026-01-10T14:29') + month * A.MONTH, 0.01);
+  for (let age = 0.5; age <= 29.5; age += 0.5) {
+    const next = A.seekPhaseDay(t, age / A.MONTH), days = Math.round(next - t);
+    assert(days === 0 || days === 1, `lunácia ${month}, vek ${age}: ${days}`);
+    t = next;
+  }
+}
+{ // 29. 3. 2026 o 02:30 neexistuje
+  const gap = A.seekPhaseDay(A.parseLocal('2026-03-28T02:30'), A.ephemeris(A.parseLocal('2026-03-29T03:00')).phase / A.TAU);
+  assert.strictEqual(A.localParts(gap).time, '02:30:00');
+}
+
 const start = Date.now();
 const t0 = A.parseLocal('2026-01-01T00:00');
 for (let i = 0; i < 365; i++) A.model(t0 + i);

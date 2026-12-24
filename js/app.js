@@ -3,7 +3,7 @@
 
   const $ = (selector) => document.querySelector(selector);
   const $$ = (selector) => document.querySelectorAll(selector);
-  const { TAU, RAD, MONTH, parseLocal, seekPhase, model } = window.Astronomy;
+  const { TAU, RAD, MONTH, parseLocal, seekPhase, seekPhaseDay, model } = window.Astronomy;
   const { t: tr, number } = window.I18n;
 
   /** Aktuálny okamih v dňoch od 1. 1. 1970 UTC. Mimo rokov 1900–2100 (zle nastavené hodiny) platí pevný dátum. */
@@ -463,7 +463,7 @@
   $('#date').onchange = (e) => { if (e.target.value) setDateTime(e.target.value, state.local.time); };
   $('#time').onchange = (e) => { if (e.target.value) setDateTime(state.local.date, e.target.value); };
   $('#hour').oninput = (e) => setDateTime(state.local.date, clock(Math.min(23.9833, Number(e.target.value))));
-  $('#age').oninput = (e) => change({ phase: Number(e.target.value) / MONTH });
+  $('#age').oninput = (e) => advance(() => seekPhaseDay(time, Number(e.target.value) / MONTH)); // čas dňa ostáva
   $$('[data-phase]').forEach((b) => { b.onclick = () => change({ phase: Number(b.dataset.phase) }); });
 
   function shiftDay(delta) {

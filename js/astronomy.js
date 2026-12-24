@@ -176,6 +176,20 @@
       .reduce((best, value) => (Math.abs(value - t) < Math.abs(best - t) ? value : best));
   }
 
+  /** Deň, v ktorom je pri rovnakom miestnom čase fáza najbližšie k zadanej; mení sa iba dátum. */
+  function seekPhaseDay(t, fraction) {
+    const exact = seekPhase(t, fraction), { time } = localParts(t);
+    let best = null, failure = null;
+    for (const shift of [-1, 0, 1]) {
+      try {
+        const value = parseLocal(`${localParts(exact + shift).date}T${time}`);
+        if (best === null || Math.abs(value - exact) < Math.abs(best - exact)) best = value;
+      } catch (error) { failure = error; } // hodina vynechaná pri letnom čase alebo koniec rozsahu
+    }
+    if (best === null) throw failure;
+    return best;
+  }
+
   /** Skutočný čas v dňoch od posledného novu. */
   function ageDays(t) {
     const { phase } = ephemeris(t);
@@ -288,7 +302,7 @@
     };
   }
 
-  const api = { TAU, RAD, MONTH, parseLocal, localParts, ephemeris, skyAt, seekPhase, ageDays, dayData, model };
+  const api = { TAU, RAD, MONTH, parseLocal, localParts, ephemeris, skyAt, seekPhase, seekPhaseDay, ageDays, dayData, model };
   root.Astronomy = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
