@@ -255,7 +255,16 @@
     const x = cosd(latitude) * Math.cos(lst), y = cosd(latitude) * Math.sin(lst);
     const zenithY = y * cosd(e.tilt) + z * sind(e.tilt);
     const lon = Math.atan2(zenithY, x);
+    /** Bod povrchu (šírka v stupňoch, hviezdny čas v radiánoch) v schéme: x k Slnku, y hore, z k pozorovateľovi schémy. */
+    const point = (lat, sidereal) => {
+      const px = cosd(lat) * Math.cos(sidereal), py = cosd(lat) * Math.sin(sidereal), pz = sind(lat);
+      const qy = py * cosd(e.tilt) + pz * sind(e.tilt), cs = Math.cos(e.slon), sn = Math.sin(e.slon);
+      return { x: px * cs + qy * sn, y: qy * cs - px * sn, z: pz * cosd(e.tilt) - py * sind(e.tilt) };
+    };
     return {
+      point,
+      place: point(latitude, lst),
+      north: point(90, 0),
       angle: mod(lon - e.slon, TAU),
       radius: Math.hypot(x, zenithY), // priemet polohy na povrchu, Zem má polomer 1
       east: Math.sin(lon) * Math.sin(lst) + Math.cos(lon) * cosd(e.tilt) * Math.cos(lst), // východná zložka smeru angle + 90°

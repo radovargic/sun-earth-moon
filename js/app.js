@@ -95,6 +95,8 @@
     c.restore();
   }
 
+  const AXIS = '#7dea8f'; // os otáčania Zeme vo všetkých schémach
+
   function drawScene(s) {
     const target = setup('#scene');
     if (!target) return;
@@ -105,7 +107,7 @@
 
   function drawSystem(c, s, split, h, compact) {
     const cx = split * (compact ? 0.37 : 0.48), cy = compact ? 174 : 205;
-    const R = Math.min(split * 0.24, 110), er = compact ? 24 : 31, sx = split - 30;
+    const R = Math.min(split * 0.27, 110), er = compact ? 32 : 38, sx = split - 30;
     drawVisibleSky(c, s.view, cx, cy, sx - cx + 60, [0, 35, split, (compact ? 298 : h - 58) - 35]);
     text(c, tr('cSystem'), 12, 25, 11, '#7fe0d4');
     sun(c, sx, cy, 28);
@@ -122,22 +124,48 @@
     c.setLineDash([]);
 
     litBall(c, cx, cy, er, '#153c5a', '#53adce');
-    text(c, tr('cEarth'), cx, cy + er + 22, 12, '#b6dce8', 'center');
+    text(c, tr('cEarth'), cx, cy + er + 20, 12, '#b6dce8', 'center');
     const mx = cx + R * Math.cos(s.phase), my = cy - R * Math.sin(s.phase);
     line(c, cx, cy, mx, my, '#b5c7de55', 1, [3, 5]);
     litBall(c, mx, my, 15, '#344259', '#edf0dc');
     text(c, tr('cMoon'), mx, my + (my > cy ? 32 : -25), 11, '#d9e4f4', 'center');
 
-    // Pohľad zhora na severný pól: smer úsečky určuje čas, zemepisná šírka po nej bod iba posúva (pól = stred).
-    const ux = Math.cos(s.observer), uy = -Math.sin(s.observer), surface = er * Math.cos(s.latitude * RAD);
-    line(c, cx, cy, cx + ux * (er + 18), cy + uy * (er + 18), '#ff8d8d', 2);
-    circle(c, cx + ux * surface, cy + uy * surface, 5, '#ff8d8d');
+    drawGlobe(c, s, cx, cy, er);
     const legend = compact ? 350 : h - 3;
     text(c, tr('cObserver'), 20, legend - 38, 12, '#ff9b9b');
+    text(c, tr('cAxis'), 20 + c.measureText(tr('cObserver')).width + 18, legend - 38, 12, AXIS);
     c.fillStyle = '#ff8d8d55';
     c.fillRect(20, legend - 28, 9, 9);
     text(c, tr('cVisible'), 34, legend - 19, 11, '#ffb2a6', 'left', split - 44);
     text(c, tr('cRotation'), 20, legend, 11);
+  }
+
+  /** Os otáčania (zelená) a pozorovateľ s rovnobežkou, po ktorej ho Zem za deň obnesie (červené).
+      Schéma je pohľad kolmo na rovinu obehu; čo je na odvrátenej strane Zeme, je len naznačené. */
+  function drawGlobe(c, s, cx, cy, er) {
+    const { point, place, north } = s.view;
+    const at = (p, k = 1) => [cx + er * k * p.x, cy - er * k * p.y];
+    let previous = point(s.latitude, 0);
+    for (let i = 1; i <= 48; i++) {
+      const next = point(s.latitude, i / 48 * TAU), front = previous.z + next.z >= 0;
+      line(c, ...at(previous), ...at(next), front ? '#ff8d8d' : '#ff8d8d55', front ? 1.5 : 1);
+      previous = next;
+    }
+    line(c, cx, cy, ...at(north, -1.7), AXIS + '66', 2, [3, 3]);
+    line(c, cx, cy, ...at(north, 1.7), '#0b1c30', 5.5); // tmavý obrys kvôli čitateľnosti na osvetlenej strane
+    line(c, cx, cy, ...at(north, 1.7), AXIS, 2.5);
+    const n = at(north, 1.7), length = Math.hypot(north.x, north.y) || 1;
+    const nx = n[0] + 9 * north.x / length, ny = n[1] - 9 * north.y / length;
+    circle(c, nx, ny, 7, '#0b1c30');
+    text(c, 'N', nx, ny + 4, 11, AXIS, 'center');
+    const [x, y] = at(place);
+    circle(c, x, y, 6.5, '#0b1c30');
+    line(c, x, y, ...at(place, 1.6), place.z >= 0 ? '#ff8d8d' : '#ff8d8d88', 2);
+    if (place.z >= 0) circle(c, x, y, 5, '#ff8d8d');
+    else {
+      circle(c, x, y, 5, '#ff8d8d');
+      circle(c, x, y, 3, '#153c5a');
+    }
   }
 
   /** Polrovina, ktorú má pozorovateľ nad obzorom; to isté, čo ukazuje mapa oblohy. */
@@ -161,7 +189,7 @@
     line(c, cx - ex * edge, cy - ey * edge, cx + ex * edge, cy + ey * edge, '#ff9b9b88', 1, [5, 4]);
     // Svetové strany obzoru ako na mape; pri póloch, kde to smer neurčuje, sa nekreslia.
     if (Math.abs(state.latitude) < 89.5 && Math.abs(view.east) > 0.5) {
-      const side = view.east > 0 ? 1 : -1, d = 62, off = 16;
+      const side = view.east > 0 ? 1 : -1, d = 63, off = 17;
       text(c, tr('cEastShort'), cx + ex * d * side + off * Math.cos(a), cy + ey * d * side + off * Math.sin(a) + 4, 11, '#ffb2a6', 'center');
       text(c, tr('cWestShort'), cx - ex * d * side + off * Math.cos(a), cy - ey * d * side + off * Math.sin(a) + 4, 11, '#ffb2a6', 'center');
     }
@@ -286,8 +314,8 @@
     }
     const ex = x + rx * Math.cos(lambda), ey = y - ry * Math.sin(lambda);
     circle(c, ex, ey, 8, '#55b5cf');
-    line(c, ex, ey + 8, ex, ey - 8 - 21 * Math.sin(eps), '#ff9b9b', 2);
-    text(c, 'N', ex + 5, ey - 10, 9, '#ff9b9b');
+    line(c, ex, ey + 8, ex, ey - 8 - 21 * Math.sin(eps), AXIS, 2);
+    text(c, 'N', ex + 5, ey - 10, 9, AXIS);
     text(c, tr('cFixedAxis'), x, 198, 10, '#b6c9de', 'center');
 
     // Priemet osi do rezu, v ktorom leží Slnko
@@ -298,9 +326,9 @@
     litBall(c, cx, cy, r, '#163a55', '#53adce');
     line(c, cx, cy - r - 17, cx, cy + r + 17, '#6f86a355', 1, [3, 4]);
     const dx = Math.sin(eps) * Math.sin(s.sunLongitude), dy = -Math.cos(eps), k = (r + 16) / Math.hypot(dx, dy);
-    line(c, cx - dx * k, cy - dy * k, cx + dx * k, cy + dy * k, '#ff9b9b', 2);
-    text(c, 'N', cx + dx * k + 5, cy + dy * k, 10, '#ffb2a6');
-    text(c, 'S', cx - dx * k - 7, cy - dy * k + 7, 10, '#ffb2a6');
+    line(c, cx - dx * k, cy - dy * k, cx + dx * k, cy + dy * k, AXIS, 2);
+    text(c, 'N', cx + dx * k + 5, cy + dy * k, 10, AXIS);
+    text(c, 'S', cx - dx * k - 7, cy - dy * k + 7, 10, AXIS);
     line(c, cx - dy * r, cy + dx * r, cx + dy * r, cy - dx * r, '#c2deea', 1, [3, 3]);
     text(c, `${tr('cTilt')} ${number(s.tilt, 2)}°`, half * 1.5, 178, 11, '#d8e8f8', 'center');
     text(c, tr('cProjection'), half * 1.5, 198, 9, '#91a7c5', 'center', half - 8);
@@ -316,7 +344,7 @@
     c.strokeStyle = '#6898ad';
     c.stroke();
     line(c, cx - r, cy, cx + r, cy, '#b7d8df', 1, [3, 3]);
-    line(c, cx, cy - r - 7, cx, cy + r + 7, '#68859d');
+    line(c, cx, cy - r - 7, cx, cy + r + 7, AXIS, 1.5);
     text(c, 'N · 90°', cx, 12, 9, '#cfe5ef', 'center');
     text(c, 'S · 90°', cx, 121, 9, '#cfe5ef', 'center');
     text(c, '0°', cx - r - 2, cy - 5, 8, '#cfe5ef', 'right');

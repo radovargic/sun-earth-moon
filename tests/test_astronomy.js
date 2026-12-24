@@ -53,10 +53,19 @@ for (const lat of [-90, -80, -33.93, 0, 48.15, 70, 90]) {
 }
 console.log(`Viditeľná polovica: Slnko súhlasí vždy, Mesiac sa líši v ${(100 * moonDiffers / checks).toFixed(1)} % prípadov, vždy tesne pri obzore`);
 
-// 5. Zemepisná šírka nemení smer k pozorovateľovi v schéme 01
-for (let i = 0; i < 200; i++) {
-  const t = A.parseLocal('2026-01-01T00:00') + i * 1.83, ref = A.model(t, 0, 17.107).observer;
-  for (const lat of [-90, -48.15, 23, 48.15, 90]) assert.strictEqual(A.model(t, lat, 17.107).observer, ref);
+// 5. Zemeguľa v schéme 01: bod pozorovateľa sedí s viditeľnou polovicou a s polohou osi
+for (let i = 0; i < 400; i++) {
+  const t = A.parseLocal('2026-01-01T00:00') + i * 0.913;
+  for (const lat of [-90, -48.15, 0, 48.15, 90]) {
+    const { view, tilt } = A.model(t, lat, 17.107), p = view.place, n = view.north;
+    assert(Math.abs(p.x - view.radius * Math.cos(view.angle)) < 1e-9 && Math.abs(p.y - view.radius * Math.sin(view.angle)) < 1e-9);
+    assert(Math.abs(Math.hypot(n.x, n.y) - Math.sin(tilt * A.RAD)) < 1e-9);
+    assert(Math.abs(p.x * n.x + p.y * n.y + p.z * n.z - Math.sin(lat * A.RAD)) < 1e-9);
+  }
+}
+for (const [day, x] of [['2026-06-21T12:00', 1], ['2026-12-21T12:00', -1]]) { // v júni je sever naklonený k Slnku
+  const n = A.model(A.parseLocal(day), 0, 0).view.north;
+  assert(n.x * x > 0.39 && Math.abs(n.y) < 0.02, day);
 }
 
 const start = Date.now();
